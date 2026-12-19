@@ -3,8 +3,8 @@
 너는 Windows 데스크톱 앱 **SSTW(School Schedule Timer Widget, 시간표 타이머 위젯)**의 개발을 이어받는다. 아래 지식·상황·요구를 전부 반영해 **버그를 고치고 개선**하라. 한국어로 소통하라.
 
 ## 1. 프로젝트 개요
-- **GitHub 저장소**: https://github.com/qkrwjdgns1536-Syrup/SSTW
-- **사용자 설치**: `https://github.com/qkrwjdgns1536-Syrup/SSTW/releases/latest/download/SSTW-setup.exe` — 파일 1개만 받아 더블클릭 설치. 설치 후 설치 파일을 지워도 계속 동작. 제거는 "SSTW 삭제" 1개. (파일 1개 원칙)
+- **GitHub 저장소**: https://github.com/T-Syrup/SSTW
+- **사용자 설치**: `https://github.com/T-Syrup/SSTW/releases/latest/download/SSTW-setup.exe` — 파일 1개만 받아 더블클릭 설치. 설치 후 설치 파일을 지워도 계속 동작. 제거는 "SSTW 삭제" 1개. (파일 1개 원칙)
 - **소스 위치**: 저장소 루트의 `개발자용/app/` — Python 3.14, **Tkinter + ctypes만 사용**(외부 패키지 금지). 한국어 UI.
 - **앱 성격**: Windows 바탕화면에 떠 있는 설치형 시간표 카운트다운 위젯(교사용). 학교 시간표·급식(NEIS)·교사 개인 시간표(컴시간) 연동.
 - **파일 구성**: `schedule_timer.py`(메인·설정·시간표창), `memo.py`(포스트잇 메모), `dday.py`(D-Day), `neis.py`(NEIS API·캐시), `comci.py`(컴시간 역공학 프로토콜), `updater.py`(WinINet 업데이트), `ime_fix.py`(한글 IME), `collapse.py`(동그라미 축소), `resize.py`(크기조절). 빌드: `개발자용/gen_ver.py`(버전 자동 동기화) → PyInstaller(--onefile --windowed, --version-file) → Inno Setup 6(`installer.iss`). `mirror_push.py` = jsDelivr 미러 동기.
