@@ -1,7 +1,7 @@
 # SSTW — School Schedule Timer Widget (⏰ 시간표 타이머 위젯)
 
 > ## 📦 설치 — 파일 하나 받고 더블클릭하면 끝!
-> 1. **[⬇️ 최신 버전 내려받기 페이지 열기](https://github.com/qkrwjdgns1536-Syrup/SSTW/releases/latest)** ← 이 링크를 클릭!
+> 1. **[⬇️ 최신 버전 내려받기 페이지 열기](https://github.com/T-Syrup/SSTW/releases/latest)** ← 이 링크를 클릭!
 >    *(언제 눌러도 **항상 최신 버전** 페이지가 열려요)*
 > 2. 페이지 아래 **Assets** 에서 **`SSTW-setup-v버전.exe`** (예: `SSTW-setup-v2.12.7.exe`) 를 클릭해 내려받기
 >    — 파일 이름에 버전이 적혀 있어 몇 버전인지 바로 알 수 있어요

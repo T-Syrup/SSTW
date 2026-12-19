@@ -73,5 +73,5 @@ build.bat
 - 설치 파일 이름에는 반드시 `setup` 이 들어가야 한다 (앱 실행 파일과 헷갈리면 업데이트가 설치 프로그램을 앱 자리에 덮어쓴다).
 - 파일 이름은 ASCII 만 (한글 파일명은 GitHub 에서 깨진다).
 - (수동 릴리스일 때만) 릴리스 후 `python mirror_push.py dist\SSTW.exe {버전}` (jsDelivr 미러 — 학교망 업데이트용).
-- 확인: README 링크로 들어가 설치 파일이 보이는지, `https://github.com/qkrwjdgns1536-Syrup/SSTW/releases/latest/download/SSTW.exe` 가 받아지는지.
+- 확인: README 링크로 들어가 설치 파일이 보이는지, `https://github.com/T-Syrup/SSTW/releases/latest/download/SSTW.exe` 가 받아지는지.
 

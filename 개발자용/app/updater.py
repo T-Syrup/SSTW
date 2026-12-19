@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """자동 업데이트 — GitHub 릴리스에서 새 앱 exe 를 내려받아 교체·재시작.
 
-- 업데이트 서버: GitHub 릴리스 (qkrwjdgns1536-Syrup/ScheduleTimer)
+- 업데이트 서버: GitHub 릴리스 (T-Syrup/SSTW)
 - 인증: gh CLI 로그인이 있으면 그대로 사용, 없으면 설정의 GitHub 토큰 사용
 - 설치를 다시 하지 않고 앱 exe 만 바꿔 끼운다 (실행 중인 exe 는 이름 바꾸기 후 교체)
 """
@@ -20,7 +20,7 @@ import sys
 import ctypes
 from ctypes import wintypes
 
-REPO = "qkrwjdgns1536-Syrup/SSTW"
+REPO = "T-Syrup/SSTW"
 ASSET_NAME = "SSTW.exe"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 CREATE_NO_WINDOW = 0x08000000

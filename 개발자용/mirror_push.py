@@ -8,8 +8,8 @@
 """
 import os, sys, shutil, subprocess, tempfile
 
-REPO_URL = "https://github.com/qkrwjdgns1536-Syrup/SSTW.git"
-GH_PATH = "qkrwjdgns1536-Syrup/SSTW"
+REPO_URL = "https://github.com/T-Syrup/SSTW.git"
+GH_PATH = "T-Syrup/SSTW"
 PURGE = ("https://purge.jsdelivr.net/gh/" + GH_PATH + "@release-mirror/SSTW.bin",
          "https://purge.jsdelivr.net/gh/" + GH_PATH + "@release-mirror/version.txt")
 
