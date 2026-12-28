@@ -54,11 +54,47 @@ w.notes.add_text("협의회 안건\n수행평가 비율 조정, 보충 계획")
 w.notes.add_text("교무실 프린터 토너 신청")
 w._refresh_page("tt")
 fonts = [ui.measure(c * 4, ui.font(60, True, ui.NUM)) for c in "0123456789"]
+assert len(set(fonts)) == 1, "숫자 폭이 제각각이면 초가 바뀔 때 흔들린다"
+
+
+def check_icons():
+    """아이콘 글꼴에 우리가 쓰는 글자가 정말 있는지 (없으면 빈 네모로 보인다)."""
+    import ctypes
+    from ctypes import wintypes
+    g, u = ctypes.windll.gdi32, ctypes.windll.user32
+    u.GetDC.restype = g.CreateFontW.restype = ctypes.c_void_p
+    dc = ctypes.c_void_p(u.GetDC(None))
+    g.SelectObject(dc, ctypes.c_void_p(g.CreateFontW(-20, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Segoe MDL2 Assets")))
+    face = ctypes.create_unicode_buffer(64)
+    g.GetTextFaceW(dc, 64, face)
+    text = "".join(ui._WIN.values())
+    idx = (wintypes.WORD * len(text))()
+    g.GetGlyphIndicesW(dc, ctypes.c_wchar_p(text), len(text), idx, 1)
+    miss = [n for n, i in zip(ui._WIN, idx) if i == 0xFFFF]
+    print("icon font", face.value, "missing", miss)
+    assert face.value == "Segoe MDL2 Assets" and not miss, miss
+
+
+check_icons()
 print("scale", ui.S, "num", ui.NUM, "digit widths", fonts)
 
 
 def shot(name, win):
     win.lift()
+    root.update()
+    over = []
+    # 글자가 칸 밖으로 잘리는 라벨 찾기 (Windows 글꼴 폭 기준)
+
+    def walk(c):
+        for ch in c.winfo_children():
+            if isinstance(ch, tk.Toplevel):
+                continue
+            if isinstance(ch, (tk.Label, tk.Button)) and ch.winfo_ismapped() and \
+                    ch.winfo_width() + 1 < ch.winfo_reqwidth():
+                over.append((ch.cget("text")[:30], ch.winfo_width(), ch.winfo_reqwidth()))
+            walk(ch)
+    walk(win)
+    print("shot", name, win.winfo_width(), win.winfo_height(), "잘림:", over)
     root.after(400, root.quit)
     root.mainloop()
     x, y = win.winfo_rootx(), win.winfo_rooty()
@@ -67,6 +103,11 @@ def shot(name, win):
 
 
 w.tick()
+cv = w.canvas
+cv.update()
+items = {cv.itemcget(i, "text"): cv.bbox(i) for i in cv.find_all() if cv.type(i) == "text"}
+print("band", w.root.winfo_width(), items)
+print("tabs", [(w.tabs.itemcget(i, "text"), w.tabs.bbox(i)) for i in w.tabs.find_all() if w.tabs.type(i) == "text"])
 for key, _l, _c in panels.PAGES:
     w.show_tab(key)
     shot(key, root)
