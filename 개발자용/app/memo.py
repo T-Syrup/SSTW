@@ -29,6 +29,9 @@ import tkinter.font as tkfont
 import dialogs as messagebox   # [v2.12.20] 메모 위에 뜨는 확인 창
 import uuid
 
+import ui
+from ui import px
+
 from collapse import CollapseCircle
 from resize import EDGE, Resizer, add_note_strips, clamp_to_screen
 
@@ -38,7 +41,7 @@ NOTE_TEXT = "#3a3426"
 NOTE_MUTE = "#93824d"
 NOTE_SEL = "#e8d98a"       # 선택 영역 (하얀색 방지)
 NOTE_W, NOTE_H = 320, 280
-MIN_W, MIN_H = 200, 150
+MIN_W, MIN_H = 220, 160
 HIST_MAX = 200          # [v2.12.19] 되돌리기 최대 단계
 HIST_GAP = 1.0          # 이 시간(초) 넘게 쉬면 입력을 새 되돌리기 단계로 나눈다
 HIST_BURST = 5.0        # 쉬지 않고 계속 쳐도 이 시간마다 단계를 나눈다
@@ -230,8 +233,8 @@ class StickyNote(tk.Toplevel):
                        highlightbackground=self.border)
 
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        w = max(MIN_W, min(int(note.get("w", NOTE_W)), sw))
-        h = max(MIN_H, min(int(note.get("h", NOTE_H)), sh))
+        w = max(MIN_W, min(int(note.get("w", px(NOTE_W))), sw))
+        h = max(MIN_H, min(int(note.get("h", px(NOTE_H))), sh))
         x, y = clamp_to_screen(int(note.get("x", (sw - w) // 2)),
                                int(note.get("y", (sh - h) // 2)), w, h, sw, sh)
         self.geometry(f"{w}x{h}+{x}+{y}")
@@ -240,12 +243,12 @@ class StickyNote(tk.Toplevel):
         # — 빈 배경 = 끌어서 이동 / 칸(테두리) = 제목 입력 임을 구분되게 표시
         self.header = tk.Frame(self, bg=self.bg, cursor="fleur")
         self.header.pack(fill="x", padx=8, pady=(6, 2))
-        self.pin_lbl = tk.Label(self.header, text="📌", bg=self.bg,
-                                font=("Segoe UI", 13), cursor="hand2")
+        self.pin_lbl = tk.Label(self.header, text=ui.icon("pin"), bg=self.bg, fg=NOTE_MUTE, padx=5,
+                                font=ui.icon_font(14), cursor="hand2")
         self.pin_lbl.pack(side="left")
         # 🎨 메모 색 팔레트 (메모마다 따로 바꿈)
-        self.color_lbl = tk.Label(self.header, text="🎨", bg=self.bg,
-                                  font=("Segoe UI", 13), cursor="hand2")
+        self.color_lbl = tk.Label(self.header, text=ui.icon("palette"), bg=self.bg, fg=NOTE_MUTE, padx=5,
+                                  font=ui.icon_font(14), cursor="hand2")
         self.color_lbl.pack(side="left")
         self.color_lbl.bind("<Button-1>", self._open_palette)
         self.color_lbl.bind("<Enter>", lambda e: self.color_lbl.config(fg=NOTE_TEXT))
@@ -253,16 +256,16 @@ class StickyNote(tk.Toplevel):
         self.title_entry = tk.Entry(self.header, font=("Malgun Gothic", 9, "bold"),
                                     bg=entry_bg, fg=NOTE_TEXT, insertbackground=NOTE_TEXT,
                                     relief="flat", bd=0, width=14, cursor="xterm",
-                                    highlightthickness=1, highlightbackground=self.border,
+                                    highlightthickness=1, highlightbackground=self.bg,
                                     highlightcolor=_shade(self.border, 0.8))
-        self.title_entry.pack(side="left", padx=(4, 0))
+        self.title_entry.pack(side="left", fill="x", expand=True, padx=(4, 4), ipady=2)
         self.title_entry.insert(0, note.get("title", ""))
         self.title_entry.bind("<KeyRelease>", lambda e: self._save_title())
         self.title_entry.bind("<FocusOut>", lambda e: self._save_title())
         self.title_entry.bind("<Return>", lambda e: self.text.focus_set())
-        self._btn(self.header, "✕", self.close)
-        self._btn(self.header, "○", self.toggle_collapse)
-        self._btn(self.header, "＋", lambda: self.manager.new_note(near=self))
+        self._btn(self.header, ui.icon("close"), self.close)
+        self._btn(self.header, ui.icon("mini"), self.toggle_collapse)
+        self._btn(self.header, ui.icon("plus"), lambda: self.manager.new_note(near=self))
 
         # 구분선: 상단바와 본문 사이 가는 선 (노트 테두리색, 색 변경 시 따라감)
         self.divider = tk.Frame(self, bg=self.border, height=1)
@@ -349,7 +352,7 @@ class StickyNote(tk.Toplevel):
         self.grip.bind("<Button-1>",
                        lambda e: self._resizer.start("se", e))
         self._resizer = Resizer(self, on_end=self._resize_end,
-                                min_w=MIN_W, min_h=MIN_H,
+                                min_w=px(MIN_W), min_h=px(MIN_H),
                                 max_w=max(900, sw), max_h=max(800, sh),
                                 keep_ratio=False)   # 메모는 자유 크기 (위젯 창은 keep_ratio=True 사용 예정)
         self._strips = add_note_strips(self, self._resizer, self.bg)
@@ -392,12 +395,14 @@ class StickyNote(tk.Toplevel):
         self.pin_lbl.bind("<Double-Button-1>", lambda e: self.toggle_collapse())
         self.pin_lbl.bind("<Button-3>", self._menu)
 
-        self.after(50, self.text.focus_set)
+        ui.round_corners(self)
+        if note.pop("_new", False):
+            self.after(50, self.text.focus_set)
 
     # -- 버튼 --------------------------------------------------------------
     def _btn(self, parent, label, cmd):
         lbl = tk.Label(parent, text=label, bg=self.bg, fg=NOTE_MUTE,
-                       font=("Segoe UI", 11), cursor="hand2", padx=6)
+                       font=ui.icon_font(12), cursor="hand2", padx=6)
         lbl.pack(side="right")
         self._btns.append(lbl)
         lbl.bind("<Button-1>", lambda e: cmd())
@@ -1009,7 +1014,7 @@ proc ::sstw_fmt::proxy {orig args} {
         self._hist_buttons()          # 흐린 화살표 색은 배경색 기준
         self.divider.configure(bg=self.border)
         self.title_entry.configure(bg=entry_bg,
-                                   highlightbackground=self.border,
+                                   highlightbackground=self.bg,
                                    highlightcolor=_shade(self.border, 0.8))
         for f in self._strips:
             f.configure(bg=self.bg)
@@ -1070,7 +1075,8 @@ proc ::sstw_fmt::proxy {orig args} {
 
     def apply_pin(self):
         try:
-            self.pin_lbl.config(text="📌" if self.pinned else "📍")
+            self.pin_lbl.config(text=ui.icon("pinned" if self.pinned else "pin"),
+                                fg=NOTE_TEXT if self.pinned else NOTE_MUTE)
             self.wm_attributes("-topmost", self.pinned)
         except tk.TclError:
             pass
@@ -1133,6 +1139,7 @@ proc ::sstw_fmt::proxy {orig args} {
         self.collect()
         self.manager.store.save()
         self.manager.dirty = False
+        self.manager.changed()
 
     def _save_title(self):
         self.note["title"] = self.title_entry.get().strip()
@@ -1151,67 +1158,13 @@ proc ::sstw_fmt::proxy {orig args} {
 
     # -- 닫기 / 삭제 (✕ 는 실수 방지를 위해 선택지를 물어봄) ----------------
     def close(self):
-        """✕ — 내용이 있으면 안전 선택 대화상자를 띄운다."""
+        """✕ — 바탕화면에서만 뗀다. 내용은 메모 탭에 남으므로 묻지 않는다."""
         self.save_now()
         if not self.text.get("1.0", "end-1c").strip():
             # 빈 메모: 잃을 내용이 없으므로 바로 정리
             self.manager.delete_note(self)
             return
-        self._ask_close()
-
-    def _ask_close(self):
-        """삭제 경고 — '닫기만(안전)' vs '완전 삭제'를 명시적으로 선택."""
-        dlg = tk.Toplevel(self)
-        dlg.title("메모 닫기")
-        dlg.wm_attributes("-topmost", True)
-        dlg.configure(bg="#fffbe0")
-        try:      # [v2.12.20] 이 메모 위 가운데
-            from resize import center_over, win_rect
-            x, y = center_over(win_rect(self), 380, 190,
-                               self.winfo_screenwidth(), self.winfo_screenheight())
-            dlg.geometry(f"380x190+{x}+{y}")
-        except Exception:
-            dlg.geometry("380x190")
-        dlg.resizable(False, False)
-        tk.Label(dlg, text="⚠ 이 메모를 어떻게 할까요?",
-                 font=("Malgun Gothic", 11, "bold"), bg="#fffbe0", fg=NOTE_TEXT
-                 ).pack(pady=(18, 8))
-        tk.Label(dlg, text="닫기만 하기 — 내용은 저장되어 있어요 (안전)\n"
-                           "완전 삭제 — 메모가 사라져요 (되돌릴 수 없음)",
-                 font=("Malgun Gothic", 9), bg="#fffbe0", fg=NOTE_MUTE,
-                 justify="left").pack()
-        btns = tk.Frame(dlg, bg="#fffbe0")
-        btns.pack(pady=14)
-        safe = tk.Button(btns, text="닫기만 하기 (권장)", width=16,
-                         command=lambda: (dlg.destroy(), self.manager.close_note(self)),
-                         font=("Malgun Gothic", 10))
-        safe.pack(side="left", padx=6)
-        tk.Button(btns, text="완전 삭제", width=12, fg="#b03a3a",
-                  command=lambda: (dlg.destroy(), self.manager.delete_note(self)),
-                  font=("Malgun Gothic", 10)).pack(side="left", padx=6)
-        dlg.bind("<Escape>", lambda e: dlg.destroy())
-        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
-        # 위치: 메모의 ✕ 바로 위에 뜨게 (화면 밖이면 안쪽으로 보정)
-        dlg.update_idletasks()
-        dw, dh = 380, 190
-        sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        x = self.winfo_x() + self.winfo_width() - dw      # 메모 오른쪽 끝(✕ 근처) 정렬
-        y = self.winfo_y() - dh - 8                        # 바로 위
-        try:      # [v2.12.21] 이 메모가 있는 모니터 기준 (주 모니터로 끌려가지 않게)
-            from resize import work_area, clamp_in
-            l, t, r, bt = work_area(self.winfo_x() + self.winfo_width() // 2,
-                                    self.winfo_y() + 10, sw, sh)
-            if y < t + 8:
-                y = self.winfo_y() + 36
-            x, y = clamp_in(x, y, dw, dh, (l + 8, t + 8, r - 8, bt - 8))
-        except Exception:
-            if y < 8:                                      # 위가 화면 밖이면 아래쪽에
-                y = self.winfo_y() + 36
-            x = max(8, min(x, sw - dw - 8))
-            y = max(8, min(y, sh - dh - 8))
-        dlg.geometry(f"{dw}x{dh}+{x}+{y}")
-        dlg.grab_set()
-        safe.focus_set()
+        self.manager.close_note(self)
 
     def delete_permanently(self):
         """확인 후 이 메모를 완전히 삭제."""
@@ -1400,6 +1353,7 @@ class NoteManager:
         self.timer_state = None  # Widget이 연결: 타이머 접힘 여부
         self.show_timer = None   # Widget이 연결: 타이머 복원
         self._circle_pinned = True
+        self.on_change = None     # Widget이 연결: 메모 탭 새로 그리기
         self.dirty = False        # 변경이 있을 때만 파일 저장 (배터리 절약)
         self._periodic()
 
@@ -1434,24 +1388,69 @@ class NoteManager:
     def restore(self):
         """저장된 메모를 모두 다시 띄운다."""
         for note in list(self.store.notes):
-            self._open(note)
+            if note.get("shown", True):        # 떼어 둔 메모는 메모 탭에만
+                self._open(note)
 
-    def new_note(self, near=None):
-        """새 포스트잇 — 기본은 타이머 바로 아래 (사용자 요청: 주모니터가 아닌 타이머 기준)."""
+    def changed(self):
+        if self.on_change is not None:
+            self.on_change()
+
+    def add_text(self, text):
+        """메모 탭에서 바로 적기 — 바탕화면에는 붙이지 않고 목록에만 넣는다."""
+        note = {"id": uuid.uuid4().hex[:12], "title": "", "text": text, "shown": False,
+                "w": px(NOTE_W), "h": px(NOTE_H)}
+        self.store.add(note)
+        self.changed()
+        return note
+
+    def show(self, nid, near=None):
+        """목록에서 누른 메모를 바탕화면에 — 이미 있으면 앞으로."""
+        win = next((w for w in self.windows if w.note.get("id") == nid), None)
+        note = self.store.get(nid)
+        if note is None:
+            return None
+        if win is None:
+            if "x" not in note:
+                note["x"], note["y"] = self._spot(near)
+            win = self._open(note)
+            self.store.save()
+        elif win in self.collapsed:
+            win.restore()
+        win.lift()
+        win.text.focus_set()
+        return win
+
+    def close_all(self):
+        self.save_all()
+        for win in list(self.windows):
+            self.close_note(win)
+
+    def delete_id(self, nid):
+        win = next((w for w in self.windows if w.note.get("id") == nid), None)
+        if win is not None:
+            self.delete_note(win)
+        else:
+            self.store.remove(nid)
+            self.changed()
+
+    def _spot(self, near=None):
+        """메모지를 붙일 자리 — 타이머(또는 누른 메모) 옆, 같은 모니터 안."""
+        W, H = px(NOTE_W), px(NOTE_H)
         if near is None:
             near = self.root
         sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
         n = len(self.windows)
         if near is not None:
             try:
-                # 타이머 바로 아래에 배치 — 타이머를 절대 가리지 않는다 (사용자 요청)
-                x = near.winfo_x()
-                y = near.winfo_y() + near.winfo_height() + 8
-                y += (n % 4) * 24          # 여러 메모는 사각지지 않게 조금씩 어긋나게
+                # 타이머 옆 빈자리 — 타이머도 탭도 가리지 않는다
+                from resize import place_beside, win_rect
+                x, y = place_beside(win_rect(near), W, H, sw, sh)
+                x += (n % 4) * px(22) * (1 if x > near.winfo_x() else -1)
+                y += (n % 4) * px(22)      # 여러 메모는 사각지지 않게 조금씩 어긋나게
             except Exception:
-                x, y = (sw - NOTE_W) // 2, (sh - NOTE_H) // 2
+                x, y = (sw - W) // 2, (sh - H) // 2
         else:
-            x, y = (sw - NOTE_W) // 2 + (n % 5) * 28, (sh - NOTE_H) // 2 + (n % 5) * 28
+            x, y = (sw - W) // 2 + (n % 5) * 28, (sh - H) // 2 + (n % 5) * 28
         # 화면 밖으로 나가지 않게 보정 — [v2.12.20] 주 모니터가 아니라 타이머가 있는 모니터 기준
         # (예전엔 주 화면 폭으로 잘라 보조 모니터 타이머의 메모가 주 모니터로 끌려갔다)
         try:
@@ -1461,20 +1460,25 @@ class NoteManager:
                                        near.winfo_y() + near.winfo_height() // 2, sw, sh)
             else:
                 l, t, r, b = 0, 0, sw, sh
-            if y + NOTE_H > b - 8 and near is not None:     # 아래가 모자라면 타이머 위로
-                y = max(t + 8, near.winfo_y() - NOTE_H - 8)
-            x, y = clamp_in(x, y, NOTE_W, NOTE_H, (l + 8, t + 8, r - 8, b - 8))
+            x, y = clamp_in(x, y, W, H, (l + 8, t + 8, r - 8, b - 8))
         except Exception:
-            x = max(8, min(x, sw - NOTE_W - 8))
-            y = max(8, min(y, sh - NOTE_H - 8))
+            x = max(8, min(x, sw - W - 8))
+            y = max(8, min(y, sh - H - 8))
+        return x, y
+
+    def new_note(self, near=None):
+        """새 메모지를 바탕화면에 붙인다."""
+        W, H = px(NOTE_W), px(NOTE_H)
+        x, y = self._spot(near)
         note = {
             "id": uuid.uuid4().hex[:12],
             "title": "",
             "text": "",
             "x": x,
             "y": y,
-            "w": NOTE_W,
-            "h": NOTE_H,
+            "w": W,
+            "h": H,
+            "_new": True,
         }
         self.store.add(note)
         return self._open(note)
@@ -1487,8 +1491,10 @@ class NoteManager:
                 self._open(note)
 
     def _open(self, note):
+        note["shown"] = True
         win = StickyNote(self, note)
         self.windows.append(win)
+        self.changed()
         return win
 
     # -- 접기 / 펼치기 (메모 공유 동그라미) --------------------------------
@@ -1562,13 +1568,16 @@ class NoteManager:
         m.tk_popup(x, y)
 
     def close_note(self, win):
-        """창만 닫는다 — 내용은 저장되어 유지됨."""
+        """창만 닫는다 — 내용은 메모 탭에 남는다."""
+        win.note["shown"] = False
+        self.store.save()
         if win in self.collapsed:
             self.collapsed.remove(win)
         if win in self.windows:
             self.windows.remove(win)
         win.destroy()
         self._sync_circle()
+        self.changed()
 
     def delete_note(self, win):
         """메모를 완전 삭제한다 (되돌릴 수 없음)."""
@@ -1579,3 +1588,4 @@ class NoteManager:
             self.windows.remove(win)
         win.destroy()
         self._sync_circle()
+        self.changed()

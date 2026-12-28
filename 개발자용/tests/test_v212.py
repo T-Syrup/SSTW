@@ -293,8 +293,8 @@ from datetime import datetime, timedelta
 now = datetime.now()
 w.dday_store.add("방학", (now + timedelta(days=10)).strftime("%Y-%m-%d"))
 w.dday_store.add("지난", (now - timedelta(days=1)).strftime("%Y-%m-%d"))
-hdr = w._header_text(now, True)
-check("상단 줄에 날짜 + 가장 가까운 D-Day", "D-10 방학" in hdr and f"{now.month}월" in hdr, hdr)
+check("탭에 가장 가까운 D-day", w.tab_label("dday", "D-day") == "D-10", w.tab_label("dday", "D-day"))
+check("상단 줄에 날짜", f"{now.month}월 {now.day}일" in w._view()["head"], w._view()["head"])
 
 # 렌더 예외가 나도 틱이 계속 예약됨
 calls = []
@@ -453,20 +453,6 @@ win3.update()
 _tc = [w for w in win3._cpop.winfo_children()[0].winfo_children() if isinstance(w, tk.Frame) and str(w.cget("cursor")) == "hand2"]
 check("글색 견본판: 색 20가지", len(_tc) == 20, len(_tc))
 win3._cpop.destroy()
-
-# (3) D-Day 창: 타이머가 화면 오른쪽 끝이어도 창 전체가 화면 안
-import dday as _dd
-_sw = root.winfo_screenwidth()
-_tm = tk.Toplevel(root)
-_tm.geometry(f"336x182+{_sw - 346}+40")
-_tm.update()
-_dw = _dd.DdayWindow(_tm, store=_dd.DDayStore(os.path.join(tmp, "dd.json")))
-_dw.update()
-check("D-Day 창이 화면 안 (✕ 보임)", _dw.winfo_x() + _dw.winfo_width() <= _sw, (_dw.winfo_x(), _dw.winfo_width(), _sw))
-check("D-Day 창 오른쪽 끝을 타이머에 맞춤", abs((_dw.winfo_x() + 440) - (_sw - 346 + 336)) <= 2,
-      (_dw.winfo_x() + 440, _sw - 10))
-check("D-Day 창은 타이머 바로 아래", _dw.winfo_y() >= 40 + 182, _dw.winfo_y())
-_dw.destroy(); _tm.destroy()
 
 # ---------------------------------------------------------------- 결과
 ok = sum(1 for _, c, _ in RESULTS if c)
