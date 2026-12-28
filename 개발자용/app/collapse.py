@@ -3,7 +3,7 @@
 
 - 상단바 더블클릭 또는 ○ 버튼으로 접기
 - 동그라미를 클릭하면 원래 창이 다시 펼쳐짐
-- 타이머=앰버색 시계 아이콘, 메모=크림색 메모 아이콘 (그림으로 직접 그려서 항상 표시)
+- 타이머=남은 시간(분), 메모=크림색 메모 아이콘 (그림으로 직접 그려서 항상 표시)
 - 접힌 동그라미들은 원래 창이 마지막에 있던 "모니터"의
   오른쪽 아래 구석(작업표시줄 위)에 위로 쌓임
 """
@@ -17,6 +17,12 @@ MARGIN = 18        # 화면 가장자리 여백
 GAP = 16           # 동그라미 사이 간격
 
 RING = "#23252e"   # 공통 외곽 링 (계단 현상을 눌러줌)
+
+
+def set_scale(s):
+    """화면 배율에 맞춘 크기 (100% = 56px)."""
+    global D, MARGIN, GAP
+    D, MARGIN, GAP = int(56 * s), int(18 * s), int(12 * s)
 
 CIRCLES = []       # 현재 접혀 있는 동그라미들
 
@@ -65,29 +71,21 @@ def reflow():
 # 아이콘 (이모지 없이 벡터로 직접 그림 — 어떤 환경에서도 항상 보임)
 # ---------------------------------------------------------------------------
 
-def _draw_timer_icon(c):
-    """시계: 다이얼 + 시침/분침 + 중심점."""
-    cx = cy = D / 2
-    c.create_oval(14, 14, D - 14, D - 14, outline=RING, width=3)
-    c.create_line(cx + 1, cy, cx + 1, cy - 11, width=3, fill=RING, capstyle="round")
-    c.create_line(cx, cy, cx - 8, cy + 4, width=3, fill=RING, capstyle="round")
-    c.create_oval(cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5, fill=RING, outline="")
-
-
 def _draw_memo_icon(c):
     """메모: 종이 + 줄."""
-    x1, y1, x2, y2 = 17, 15, D - 17, D - 15
-    c.create_rectangle(x1, y1, x2, y2, outline=RING, width=3)
+    k = D / 60
+    x1, y1, x2, y2 = 18 * k, 16 * k, D - 18 * k, D - 16 * k
+    c.create_rectangle(x1, y1, x2, y2, outline=RING, width=2)
     for i in range(3):
-        y = y1 + 8 + i * 8
-        c.create_line(x1 + 6, y, x2 - 6, y, width=2, fill=RING, capstyle="round")
+        y = y1 + (8 + i * 7) * k
+        c.create_line(x1 + 6 * k, y, x2 - 6 * k, y, width=2, fill=RING, capstyle="round")
 
 
 # ---------------------------------------------------------------------------
 
 class CollapseCircle(tk.Toplevel):
     def __init__(self, root, kind, on_click, badge=None, target=None, pinned=True):
-        """kind: 'timer'(앰버) 또는 'memo'(크림).
+        """kind: 'timer'(남은 분) 또는 'memo'(크림).
 
         target: (x, y) — 이 좌표가 속한 모니터 구석에 동그라미를 띄운다.
         pinned: True 면 항상 위, False 면 항상 아래.
@@ -109,12 +107,14 @@ class CollapseCircle(tk.Toplevel):
         # 두꺼운 외곽 링 + 채움 (투명 처리의 거친 가장자리를 링이 눌러줌)
         c.create_oval(1, 1, D - 1, D - 1, fill=bg, outline=RING, width=3)
         if kind == "timer":
-            _draw_timer_icon(c)
+            from ui import font, NUM
+            self._t = c.create_text(D / 2, D / 2, text="", font=font(22, True, NUM))
+            self._u = c.create_text(D / 2, D * .74, text="", font=font(10))
         else:
             _draw_memo_icon(c)
         # 개수 배지 (있을 때만)
-        self._badge_bg = c.create_oval(D - 22, 1, D - 1, 22, fill=RING, outline="")
-        self._badge = c.create_text(D - 11.5, 11.5, text=str(badge) if badge else "",
+        self._badge_bg = c.create_oval(D * .63, 1, D - 1, D * .37, fill=RING, outline="")
+        self._badge = c.create_text(D * .815, D * .19, text=str(badge) if badge else "",
                                     fill="#fffbe0", font=("Segoe UI", 9, "bold"))
         if not badge:
             c.itemconfigure(self._badge_bg, state="hidden")
@@ -126,6 +126,19 @@ class CollapseCircle(tk.Toplevel):
 
         CIRCLES.append(self)
         reflow()
+
+    def set_text(self, big, unit, col):
+        """타이머 동그라미 — 남은 분을 보여 준다."""
+        from ui import font, NUM
+        sig = (big, unit, col["bg"])
+        if sig == getattr(self, "_sig", None):
+            return
+        self._sig = sig
+        c = self.canvas
+        c.itemconfig(1, fill=col["bg"], outline=col["track"])
+        c.itemconfig(self._t, text=big, fill=col["accent"], font=font(22 if len(big) < 4 else 16, True, NUM))
+        c.coords(self._t, D / 2, D * (.43 if unit else .5))
+        c.itemconfig(self._u, text=unit, fill=col["fg"])
 
     def set_badge(self, text):
         if text:

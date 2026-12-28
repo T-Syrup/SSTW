@@ -80,35 +80,20 @@ check("교사 시간표가 없으면 None", w._my_lesson(4, days[0]) is None)
 w._teacher_week = {d: [(4, "수학", "1-3"), (5, "수학", "1-4")] for d in days}
 
 w._period_marks = lambda: (None, 4)
-w._open_neis_win("tt")
-tw = w._tt_win
-tw.view.set("mine")
-tw.refresh()
+w._neis_refresh = lambda force=False: None
+w.open_timetable()
+tt = w.page
+tt.switch("mine")
 root.update()
-
-
-def marks(win):
-    out = {}
-    for ch in win.tt_frame.winfo_children():
-        for lab in ch.winfo_children():
-            m = getattr(lab, "_sstw_mark", None)
-            if m:
-                out[m] = (lab.cget("text"), int(str(lab.cget("highlightthickness"))))
-    return out
-
-
 today_in = ymd in days
-mk = marks(tw)
-check("쉬는 시간: 다음 4교시 칸 = 테두리", (not today_in) or mk.get("next") == ("1-3 수학", 2), mk)
+tt.refresh()
+check("쉬는 시간: 다음 4교시 칸 = 테두리", (not today_in) or tt.marks == {"next": "1-3 수학"}, tt.marks)
 w._period_marks = lambda: (4, None)
-tw.refresh()
-mk = marks(tw)
-check("수업 중: 지금 4교시 칸 = 채움", (not today_in) or (mk.get("now", ("",))[0] == "1-3 수학"
-                                                   and "next" not in mk), mk)
-tw.view.set("class")
-tw.refresh()
-check("내 학급 탭도 강조", (not today_in) or "now" in marks(tw) or not w._tt_week)
-tw.destroy()
+tt.refresh()
+check("수업 중: 지금 4교시 칸 = 채움", (not today_in) or tt.marks == {"now": "1-3 수학"}, tt.marks)
+w._tt_week = {d: {4: "국어"} for d in days}
+tt.switch("class")
+check("우리 반도 강조", (not today_in) or tt.marks == {"now": "국어"}, tt.marks)
 
 # ③ 창 위치 — 타이머 옆 / 띄운 창 위
 x, y = resize.place_beside((100, 100, 336, 180), 620, 680, 1920, 1080)

@@ -36,7 +36,7 @@ jobs:
           set -e
           for t in 개발자용/tests/test_*.py; do
             echo "=== $t"
-            xvfb-run -a /usr/bin/python3 "$t"
+            xvfb-run -a -s "-screen 0 1920x1200x24" /usr/bin/python3 "$t"
           done
 
   version:

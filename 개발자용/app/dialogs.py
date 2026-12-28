@@ -10,14 +10,15 @@ askokcancel / askyesnocancel (title, message, parent=...) + askstring.
 import tkinter as tk
 
 from resize import center_over, win_rect
+from ui import px
 
 BG = "#ffffff"
 FG = "#222222"
 MUTE = "#666666"
-ACCENT = "#f2b632"
+ACCENT = "#1f5245"
 FONT = ("Malgun Gothic", 10)
-_ICON = {"info": ("ℹ", "#1e88e5"), "warning": ("⚠", "#fb8c00"),
-         "error": ("✖", "#e53935"), "question": ("?", "#1e88e5")}
+_ICON = {"info": ("ℹ", "#1f5245"), "warning": ("⚠", "#fb8c00"),
+         "error": ("✖", "#e53935"), "question": ("?", "#1f5245")}
 
 
 def _owner(parent):
@@ -65,7 +66,7 @@ def _dialog(kind, title, message, buttons, default, cancel, parent=None, entry=N
     tk.Label(body, text=ico, bg=BG, fg=col, font=("Segoe UI Symbol", 18, "bold")
              ).pack(side="left", anchor="n", padx=(0, 12))
     tk.Label(body, text=str(message or ""), bg=BG, fg=FG, font=FONT,
-             justify="left", anchor="w", wraplength=340).pack(side="left", fill="x")
+             justify="left", anchor="w", wraplength=px(340)).pack(side="left", fill="x")
     var = None
     if entry is not None:
         var = tk.StringVar(value=entry)
@@ -85,8 +86,8 @@ def _dialog(kind, title, message, buttons, default, cancel, parent=None, entry=N
     for text, val in reversed(buttons):
         primary = val == default
         b = tk.Button(bar, text=text, font=FONT, width=8, relief="flat", bd=0,
-                      bg=ACCENT if primary else "#e6e6e6", fg=FG,
-                      activebackground="#e0a520" if primary else "#d6d6d6",
+                      bg=ACCENT if primary else "#e6e6e6", fg="#ffffff" if primary else FG,
+                      activebackground="#2b6a5a" if primary else "#d6d6d6",
                       cursor="hand2", command=lambda v=val: pick(v))
         b.pack(side="right", padx=(0, 8), pady=10)
         if primary:
@@ -97,7 +98,7 @@ def _dialog(kind, title, message, buttons, default, cancel, parent=None, entry=N
 
     # 띄운 창 바로 위 가운데 — 그 창이 있는 모니터 안으로
     dlg.update_idletasks()
-    w, h = max(300, dlg.winfo_reqwidth()), dlg.winfo_reqheight()
+    w, h = max(px(300), dlg.winfo_reqwidth()), dlg.winfo_reqheight()
     sw, sh = dlg.winfo_screenwidth(), dlg.winfo_screenheight()
     try:
         if owner is not None and _visible(owner):

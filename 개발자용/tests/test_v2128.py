@@ -430,6 +430,7 @@ class _FakeCircle:                      # 동그라미 창은 Windows 전용 투
     def __init__(self, *a, **k): pass
     def destroy(self): pass
     def set_pinned(self, p): pass
+    def set_text(self, *a): pass
 st.CollapseCircle = _FakeCircle
 w.collapse()
 w.root.update()
