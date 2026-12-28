@@ -54,7 +54,6 @@ w.notes.add_text("협의회 안건\n수행평가 비율 조정, 보충 계획")
 w.notes.add_text("교무실 프린터 토너 신청")
 w._refresh_page("tt")
 fonts = [ui.measure(c * 4, ui.font(60, True, ui.NUM)) for c in "0123456789"]
-assert len(set(fonts)) == 1, "숫자 폭이 제각각이면 초가 바뀔 때 흔들린다"
 
 
 def check_icons():

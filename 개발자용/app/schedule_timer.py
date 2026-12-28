@@ -987,7 +987,7 @@ class Widget:
             self._cache["big"] = self._cache["day"] = None
         if big != self._cache.get("big"):
             self._cache["big"] = big
-            self.canvas.itemconfig("big", text=big)
+            ui.set_clock(self.canvas, big)
         if rest["sec"] // 20 != self._cache.get("day"):
             self._cache["day"] = rest["sec"] // 20
             ui.draw_day(self.canvas, px(16), px(self.w) - px(16), px(self.bh) - px(30), self._blocks,
@@ -997,7 +997,7 @@ class Widget:
         """숫자 크기 — 높이와 폭 가운데 작은 쪽에 맞춘다."""
         size = max(30, (self.bh - 98) * 0.9)
         room = px(self.w) * (0.62 if self.w < 560 else 0.7) - px(16)
-        while size > 24 and ui.measure(sample, font(size, True, ui.NUM)) > room:
+        while size > 24 and ui.clock_width(sample, font(size, True, ui.NUM)) > room:
             size -= 2
         return font(size, True, ui.NUM)
 
@@ -1023,8 +1023,8 @@ class Widget:
             cv.create_text(x, mid, anchor="w", text=v["pre"], font=fp, fill=c["accent"])
             x += ui.measure(v["pre"], fp) + px(8)
         bf = self._big_font(v["sample"])
-        cv.create_text(x - px(2), mid, anchor="w", text="", font=bf, fill=c["accent"], tags="big")
-        left = x + ui.measure(v["sample"], bf) + px(12)
+        ui.draw_clock(cv, x - px(2), mid, v["sample"], bf, c["accent"])
+        left = x + ui.clock_width(v["sample"], bf) + px(12)
         big_side = 1.0 + max(0.0, min(0.8, (self.bh - BAND_H) / 200.0))
         fa, fb = font(12 * big_side), font(13 * big_side, True)
         lines = [(t, fb if strong else fa, c["fg"] if strong else c["muted"]) for t, strong in v["side"] if t]
@@ -1765,11 +1765,10 @@ class Fullscreen(tk.Toplevel):
             cv.create_text(W / 2, H * .17, text=ui.fit(st["title2"], ft, W * .9), font=ft, fill=c["fg"])
             sample = re.sub(r"\d", "0", st["big"])
             size = 470 * k
-            while ui.measure(sample, font(size, True, ui.NUM)) > W * .88 and size > 60 * k:
+            while ui.clock_width(sample, font(size, True, ui.NUM)) > W * .88 and size > 60 * k:
                 size -= 12 * k
             bf = font(size, True, ui.NUM)
-            cv.create_text(W / 2 - ui.measure(sample, bf) / 2, H * .46, anchor="w", font=bf,
-                           fill=c["accent"], tags="big")
+            ui.draw_clock(cv, W / 2 - ui.clock_width(sample, bf) / 2, H * .46, st["big"], bf, c["accent"])
             if st["pre"]:
                 cv.create_text(W / 2, H * .24, text=st["pre"], font=font(40 * k), fill=c["muted"])
             fs = font(36 * k)
@@ -1777,7 +1776,7 @@ class Fullscreen(tk.Toplevel):
             ui.draw_day(cv, W * .08, W * .92, H * .87, w._blocks, st["sec"], c, st["classes"], 2.6 * k)
             cv.create_text(W - 24 * k * ui.S, H - 24 * k * ui.S, anchor="se", text="Esc 닫기",
                            font=font(18 * k), fill=c["muted"])
-        cv.itemconfig("big", text=st["big"])
+        ui.set_clock(cv, st["big"])
 
 
 

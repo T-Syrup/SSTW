@@ -184,7 +184,13 @@ st._monitor_rect_for = lambda x, y: (0, 0, 1280, 800)
 w.open_fullscreen()
 root.update()
 w._render()
-check("크게 보기에 남은 시간", w.fullscreen.cv.itemcget("big", "text") == "22:30")
+check("크게 보기에 남은 시간", "".join(w.fullscreen.cv.itemcget(i, "text")
+      for i in w.fullscreen.cv.find_withtag("big")) == "22:30")
+xs = [w.canvas.coords(i)[0] for i in w.canvas.find_withtag("big")]
+Clock.at = datetime(2026, 12, 9, 11, 13, 49)       # 21:11
+w._render()
+check("숫자가 바뀌어도 자리는 그대로", xs == [w.canvas.coords(i)[0] for i in w.canvas.find_withtag("big")]
+      and w.canvas.itemcget("big4", "text") == "1", xs)
 w.fullscreen.destroy()
 w.open_settings("school")
 root.update()

@@ -113,6 +113,29 @@ def fit(text, f, width):
     return text.rstrip() + "…"
 
 
+def clock_width(text, f):
+    """시계 숫자 폭 — 숫자는 모두 가장 넓은 숫자의 폭으로 센다."""
+    d = max(measure(c, f) for c in "0123456789")
+    return sum(d if c.isdigit() else measure(c, f) for c in text)
+
+
+def draw_clock(cv, x, y, text, f, fill):
+    """자리마다 폭을 고정해 그린다 — 초가 바뀔 때 숫자가 좌우로 흔들리지 않게."""
+    cv.delete("big")
+    d = max(measure(c, f) for c in "0123456789")
+    for i, c in enumerate(text):
+        w = d if c.isdigit() else measure(c, f)
+        cv.create_text(x + w / 2, y, text=c, font=f, fill=fill, tags=("big", f"big{i}"))
+        x += w
+
+
+def set_clock(cv, text):
+    """바뀐 자리만 다시 쓴다."""
+    for i, c in enumerate(text):
+        if cv.itemcget(f"big{i}", "text") != c:
+            cv.itemconfig(f"big{i}", text=c)
+
+
 def round_corners(win):
     """Windows 11 둥근 모서리 + 그림자 (10 에서는 그냥 네모)."""
     if sys.platform != "win32":
