@@ -69,7 +69,7 @@ WIDGET_W, MIN_W, MAX_W = 392, 330, 980
 BAND_H, BAND_MIN, BAND_MAX = 172, 156, 520
 PANEL_H, PANEL_MIN, PANEL_MAX = 348, 200, 900
 TAB_H = 36
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 def _fmt_exc(et=None, ev=None, tb=None):
     """traceback 대용 (경량) — traceback 은 inspect(zipfile/shutil/bz2/lzma, +2MB)
     를 끌어오므로 쓰지 않는다 (선서 1)"""
@@ -805,6 +805,16 @@ class Widget:
     def save(self):
         save_config(self.cfg)
 
+    def _save_soon(self):
+        """탭을 누를 때 디스크를 기다리지 않게 — 화면이 바뀐 뒤에 저장."""
+        if getattr(self, "_ss_job", None):
+            self.root.after_cancel(self._ss_job)
+
+        def go():
+            self._ss_job = None
+            self.save()
+        self._ss_job = self.root.after(700, go)
+
     def _limits(self):
         """접혀 있으면 세로 = 타이머 크기, 펼쳐 있으면 세로 = 아래 탭 크기."""
         r, t = self._resizer, px(TAB_H)
@@ -918,7 +928,7 @@ class Widget:
         else:
             self.open, self.tab = True, key
         self._save_board()
-        self.save()
+        self._save_soon()
         self._show_page()
         self._apply_size()
         self._layout()
@@ -1624,6 +1634,7 @@ class Widget:
 
     def quit_app(self):
         self.notes.save_all()
+        self.save()
         self.root.destroy()
 
     def tick(self):

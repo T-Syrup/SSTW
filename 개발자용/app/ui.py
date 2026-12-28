@@ -94,23 +94,36 @@ def font(size, bold=False, family=None, strike=False):
     return f + (" ".join(extra),) if extra else f
 
 
-_fonts = {}
+_fonts, _widths = {}, {}      # 글자 폭은 한 번만 잰다
 
 
 def measure(text, f):
-    o = _fonts.get(f)
-    if o is None:
-        o = _fonts[f] = tkfont.Font(font=f)
-    return o.measure(text)
+    key = (text, f)
+    w = _widths.get(key)
+    if w is None:
+        o = _fonts.get(f)
+        if o is None:
+            o = _fonts[f] = tkfont.Font(font=f)
+        if len(_widths) > 6000:        # 오래 켜 두어도 끝없이 늘지 않게
+            _widths.clear()
+        w = _widths[key] = o.measure(text)
+    return w
 
 
 def fit(text, f, width):
     """폭에 맞게 말줄임."""
-    if measure(text, f) <= width:
+    # 긴 글도 잴 횟수가 일정하게 — 보일 수 없는 뒷부분은 먼저 버리고, 반씩 좁혀 찾는다
+    short = text[:max(8, int(width) // 2)]
+    if len(short) == len(text) and measure(text, f) <= width:
         return text
-    while text and measure(text + "…", f) > width:
-        text = text[:-1]
-    return text.rstrip() + "…"
+    lo, hi = 0, len(short)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if measure(short[:mid] + "…", f) <= width:
+            lo = mid
+        else:
+            hi = mid - 1
+    return short[:lo].rstrip() + "…"
 
 
 def clock_width(text, f):
@@ -267,6 +280,10 @@ class Scroll(tk.Frame):
         self.inner.bind("<Configure>", self._sync)
         self.cv.bind("<Configure>", self._resize)
         self.on_width = None
+        self.drawn = None       # 캔버스에 직접 그린 목록의 전체 높이 (부품으로 채운 목록이면 None)
+
+    def total(self):
+        return self.inner.winfo_reqheight() if self.drawn is None else self.drawn
 
     def _resize(self, e):
         self.cv.itemconfig(self._id, width=e.width - px(8))
@@ -275,7 +292,7 @@ class Scroll(tk.Frame):
         self._sync()
 
     def _sync(self, _e=None):
-        h, total = self.cv.winfo_height(), self.inner.winfo_reqheight()
+        h, total = self.cv.winfo_height(), self.total()
         self.cv.config(scrollregion=(0, 0, 1, max(h, total)))
         if total <= h or h < 2:
             self.cv.yview_moveto(0)
@@ -292,7 +309,7 @@ class Scroll(tk.Frame):
         self._sync()
 
     def wheel(self, e):
-        if self.inner.winfo_reqheight() > self.cv.winfo_height():
+        if self.total() > self.cv.winfo_height():
             up = getattr(e, "num", 0) == 4 or getattr(e, "delta", 0) > 0
             self.cv.yview_scroll(-1 if up else 1, "units")
             self._sync()

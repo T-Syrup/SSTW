@@ -99,6 +99,8 @@ for key, _l, cls in panels.PAGES:
 tab("dday")
 check("한 번 더 누르면 접힘", not w.open and w.page is None and
       w.root.winfo_height() == ui.px(w.bh) + ui.px(st.TAB_H), w.root.winfo_height())
+root.after(900, root.quit)
+root.mainloop()
 check("접은 상태가 저장됨", json.load(open(st.CONFIG_PATH, encoding="utf-8"))["board"]["open"] is False)
 
 # -- 체크리스트 ----------------------------------------------------------
@@ -144,6 +146,32 @@ nw.close()
 check("빈 메모지는 닫으면 사라짐", len(w.notes.store.notes) == 2)
 w.page.remove("a1")
 check("메모 지우기", [x["id"] for x in w.notes.store.notes] == [n["id"]])
+
+# 속도: 길고 많은 메모에서도 버벅이지 않아야 한다 (v3.0.1)
+import time
+calls = []
+real = ui.tkfont.Font.measure
+ui.tkfont.Font.measure = lambda self, *a, **k: (calls.append(1), real(self, *a, **k))[1]
+extra = [w.notes.add_text(f"긴 메모 {i}\n" + f"협의회 안건 {i} 정리와 보충 계획 " * 60)["id"] for i in range(20)]
+w.page.refresh()
+check("긴 메모 20개도 글자 폭 재기 400번 이하", len(calls) <= 400, len(calls))
+n0 = len(calls)
+w.page.refresh()
+check("바뀐 것이 없으면 다시 그리지 않음", len(calls) == n0)
+ui.tkfont.Font.measure = real
+check("말줄임이 폭 안에 들어감", ui.measure(ui.fit("가나다라 " * 500, ui.font(13), 200), ui.font(13)) <= 200
+      and ui.fit("짧은 글", ui.font(13), 200) == "짧은 글")
+m0 = os.stat(w.notes.store.path).st_mtime_ns
+w.notes.store.save()
+check("바뀐 것이 없으면 파일을 쓰지 않음", os.stat(w.notes.store.path).st_mtime_ns == m0)
+root.update()
+a, b, nid = w.page.hits[0]
+w.page._click(type("E", (), {"x": 30, "y": (a + b) // 2})())
+check("목록의 메모를 누르면 붙음", nid == extra[-1] and any(x.note["id"] == nid for x in w.notes.windows))
+w.page._click(type("E", (), {"x": w.page.right - 5, "y": (a + b) // 2})())
+check("휴지통을 누르면 지움", w.notes.store.get(nid) is None)
+for i in extra[:-1]:
+    w.notes.delete_id(i)
 
 # -- D-day ------------------------------------------------------------
 today = date(2026, 12, 9)
