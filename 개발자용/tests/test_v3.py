@@ -99,7 +99,39 @@ for key, _l, cls in panels.PAGES:
 tab("dday")
 check("한 번 더 누르면 접힘", not w.open and w.page is None and
       w.root.winfo_height() == ui.px(w.bh) + ui.px(st.TAB_H), w.root.winfo_height())
+root.after(900, root.quit)
+root.mainloop()
 check("접은 상태가 저장됨", json.load(open(st.CONFIG_PATH, encoding="utf-8"))["board"]["open"] is False)
+
+# -- 휴일: 학사일정의 공휴일·휴업일만 ---------------------------------------
+ne = panels.neis
+rows = [{"AA_YMD": "20261207", "EVENT_NM": "개교기념일", "SBTR_DD_SC_NM": "휴업일"},
+        {"AA_YMD": "20261208", "EVENT_NM": "기말고사", "SBTR_DD_SC_NM": "해당없음"}]
+asked = []
+paged = ne._get_paged
+ne._get_paged = lambda path, q, key=None: (asked.append(q), rows)[1]
+sch = {"org": "B10", "code": "1"}
+check("휴업일만 휴일, 시험은 수업일", ne.week_holidays(sch, "20261209") == {"20261207": "개교기념일"})
+ne.week_holidays(sch, "20261209")
+check("한 주에 한 번만 조회", len(asked) == 1)
+
+
+def fail(*a, **k):
+    raise OSError
+
+
+ne._get_paged = fail
+check("인터넷이 안 돼도 신정은 휴일", ne.week_holidays(sch, "20261229") == {"20270101": "신정"})
+ne._get_paged = paged
+w.show_tab("tt")
+w._holidays = {days[4]: "신정"}
+w._tt_changed = {(days[4], 1), (days[4], 4), (days[1], 2)}
+w.page.switch("mine")
+root.update()
+texts = [w.page.cv.itemcget(i, "text") for i in w.page.cv.find_all() if w.page.cv.type(i) == "text"]
+check("휴일은 '빠짐'이 아니라 휴일, 바뀐 수업에서 제외", w.page.marks.get("off") == ["신정"] and
+      texts.count("빠짐") == 1 and "이번 주 바뀐 수업 1칸" in texts, texts)
+w._holidays, w._tt_changed = {}, set()
 
 # -- 체크리스트 ----------------------------------------------------------
 tab("todo")
@@ -144,6 +176,32 @@ nw.close()
 check("빈 메모지는 닫으면 사라짐", len(w.notes.store.notes) == 2)
 w.page.remove("a1")
 check("메모 지우기", [x["id"] for x in w.notes.store.notes] == [n["id"]])
+
+# 속도: 길고 많은 메모에서도 버벅이지 않아야 한다 (v3.0.1)
+import time
+calls = []
+real = ui.tkfont.Font.measure
+ui.tkfont.Font.measure = lambda self, *a, **k: (calls.append(1), real(self, *a, **k))[1]
+extra = [w.notes.add_text(f"긴 메모 {i}\n" + f"협의회 안건 {i} 정리와 보충 계획 " * 60)["id"] for i in range(20)]
+w.page.refresh()
+check("긴 메모 20개도 글자 폭 재기 400번 이하", len(calls) <= 400, len(calls))
+n0 = len(calls)
+w.page.refresh()
+check("바뀐 것이 없으면 다시 그리지 않음", len(calls) == n0)
+ui.tkfont.Font.measure = real
+check("말줄임이 폭 안에 들어감", ui.measure(ui.fit("가나다라 " * 500, ui.font(13), 200), ui.font(13)) <= 200
+      and ui.fit("짧은 글", ui.font(13), 200) == "짧은 글")
+m0 = os.stat(w.notes.store.path).st_mtime_ns
+w.notes.store.save()
+check("바뀐 것이 없으면 파일을 쓰지 않음", os.stat(w.notes.store.path).st_mtime_ns == m0)
+root.update()
+a, b, nid = w.page.hits[0]
+w.page._click(type("E", (), {"x": 30, "y": (a + b) // 2})())
+check("목록의 메모를 누르면 붙음", nid == extra[-1] and any(x.note["id"] == nid for x in w.notes.windows))
+w.page._click(type("E", (), {"x": w.page.right - 5, "y": (a + b) // 2})())
+check("휴지통을 누르면 지움", w.notes.store.get(nid) is None)
+for i in extra[:-1]:
+    w.notes.delete_id(i)
 
 # -- D-day ------------------------------------------------------------
 today = date(2026, 12, 9)

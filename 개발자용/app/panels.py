@@ -110,6 +110,10 @@ class Timetable(Page):
             self.msg = None
         n, ymd = a.cfg.get("neis") or {}, datetime.now().strftime("%Y%m%d")
         days, table, changed = self.week()
+        off_days = {d: nm for d, nm in (a._holidays or {}).items() if d in days}
+        for d in off_days:                 # 쉬는 날 빠진 수업은 '바뀐 수업'이 아니다
+            table[d] = {}
+        changed = {(d, p) for d, p in changed if d not in off_days}
         note = None
         go = lambda: a.open_settings("school")
         if not (n.get("org") and n.get("code")):
@@ -124,6 +128,8 @@ class Timetable(Page):
         elif not any(table.values()):
             if a._neis_day != ymd or a._neis_busy:
                 note = ("시간표를 가져오고 있어요",)
+            elif len(off_days) == 5:
+                note = ("이번 주는 모두 쉬는 날이에요", ", ".join(dict.fromkeys(off_days.values())))
             else:
                 note = ("이번 주 시간표가 없어요", "방학이거나 학교에서 아직 올리지 않았어요.",
                         "다시 가져오기", self.reload)
@@ -197,6 +203,16 @@ class Timetable(Page):
                 elif t:
                     f = font(12, now or ch) if self.view == "class" or t == "빠짐" else font(12, True)
                     cv.create_text(x + cw / 2, y + rh / 2, text=ui.fit(t, f, cw - px(6)), font=f, fill=fg)
+        for i, d in enumerate(days):       # 쉬는 날은 칸을 합쳐 한 덩어리로
+            if d in off_days:
+                x = left + cw * i
+                cv.create_rectangle(x + 2, top + 2, x + cw - 1, H - foot - 1, fill=th["field"], outline="")
+                y = top + (H - foot - top) / 2
+                nm = off_days[d]
+                cv.create_text(x + cw / 2, y - px(9), text="휴일", font=font(14, True), fill=th["sub"])
+                cv.create_text(x + cw / 2, y + px(10), text=ui.fit(nm, small, cw - px(6)),
+                               font=small, fill=th["sub"])
+                self.marks.setdefault("off", []).append(nm)
         if foot:
             y = H - foot / 2 + px(2)
             cv.create_polygon(1, y - px(4), 1 + px(9), y - px(4), 1 + px(9), y + px(5), fill=ui.CHANGED)
@@ -217,6 +233,10 @@ class Memos(Page):
         self.foot.pack(side="bottom", fill="x", padx=px(12), pady=(px(2), px(8)))
         self.list = ui.Scroll(self, th)
         self.list.pack(fill="both", expand=True, padx=(px(12), px(10)))
+        cv = self.list.cv
+        cv.bind("<ButtonRelease-1>", self._click)
+        cv.bind("<Motion>", lambda e: cv.config(cursor="hand2" if self._at(e)[0] else ""))
+        self.list.on_width = lambda w: self.refresh()      # 폭이 바뀌면 말줄임도 다시
         self.refresh()
 
     def add(self):
@@ -227,50 +247,77 @@ class Memos(Page):
             self.refresh()
 
     def refresh(self):
+        """목록 그리기 — 메모마다 부품을 만들지 않고 캔버스 한 장에 그린다 (많아도 가볍게).
+        보이는 내용이 그대로면 아무것도 하지 않는다."""
         th, mgr = self.th, self.app.notes
+        from memo import NOTE_TEXT, _palette_of, _shade
+        shown = {w.note["id"] for w in mgr.windows if w not in mgr.collapsed}
+        W = self.list.cv.winfo_width()
+        W = (W if W > 50 else px(self.app.w) - px(22)) - px(8)
+        rows = []
+        for n in reversed(mgr.store.notes):
+            lines = [s.strip() for s in (n.get("text") or "")[:600].splitlines() if s.strip()]
+            title = (n.get("title") or "").strip()
+            head = title or (lines[0] if lines else "빈 메모")
+            rest = " ".join(lines if title else lines[1:])[:200]
+            rows.append((n["id"], head[:200], rest, _palette_of(n.get("color"))[0], n["id"] in shown))
+        sig = (W, rows)
+        if sig == getattr(self, "_sig", None):
+            return
+        self._sig = sig
+        cv = self.list.cv
+        cv.delete("card")
         self.list.clear()
         for w in self.foot.winfo_children():
             w.destroy()
-        notes = list(reversed(mgr.store.notes))
-        if not notes:
+        self.hits = []                # (위, 아래, 메모 id)
+        if not rows:
+            self.list.drawn = None
             self.notice(self.list.inner, "메모가 없어요",
                         "위에 바로 적거나, [새 메모지]로 바탕화면에 붙이는 메모를 만드세요."
                         ).pack(anchor="w", padx=px(4), pady=px(10))
+            self.list._sync()
             return
-        shown = {w.note["id"] for w in mgr.windows if w not in mgr.collapsed}
-        from memo import NOTE_TEXT, _palette_of, _shade
-        for n in notes:
-            bg, _b = _palette_of(n.get("color"))
-            on = n["id"] in shown
-            c = tk.Frame(self.list.inner, bg=bg, cursor="hand2")
-            c.pack(fill="x", pady=(0, px(6)))
-            lines = [s for s in (n.get("text") or "").splitlines() if s.strip()]
-            title = (n.get("title") or "").strip()
-            head = title or (lines[0].strip() if lines else "빈 메모")
-            rest = " ".join(s.strip() for s in (lines if title else lines[1:]))
-            x = tk.Label(c, text=ui.icon("trash"), bg=bg, fg=_shade(bg, .62), font=ui.icon_font(12),
-                         cursor="hand2", padx=px(8))
-            x.pack(side="right", fill="y")
-            x.bind("<Button-1>", lambda e, i=n["id"]: self.remove(i))
-            if on:
-                s = tk.Label(c, text="붙어 있음", bg=bg, fg=_shade(bg, .5), font=font(11))
-                s.pack(side="right")
-            box = tk.Frame(c, bg=bg)
-            box.pack(side="left", fill="x", expand=True, padx=px(10), pady=px(7))
-            w = max(px(80), px(self.app.w) - px(164 if on else 90))
-            f1, f2 = font(13, True), font(12)
-            tk.Label(box, text=ui.fit(head, f1, w), bg=bg, fg=NOTE_TEXT, font=f1, anchor="w",
-                     pady=0).pack(fill="x")
+        f1, f2, f3, fi = font(13, True), font(12), font(11), ui.icon_font(12)
+        tag = "붙어 있음"
+        tag_w = ui.measure(tag, f3) + px(12)
+        y = 0
+        for nid, head, rest, bg, on in rows:
+            h = px(54 if rest else 36)
+            cv.create_rectangle(0, y, W, y + h, fill=bg, outline="", tags="card")
+            room = W - px(10) - px(34) - (tag_w if on else 0)
+            cv.create_text(px(10), y + px(18), anchor="w", text=ui.fit(head, f1, room), font=f1,
+                           fill=NOTE_TEXT, tags="card")
             if rest:
-                tk.Label(box, text=ui.fit(rest, f2, w), bg=bg, fg=_shade(bg, .45), font=f2,
-                         anchor="w", pady=0).pack(fill="x")
-            for t in [c, box] + box.winfo_children() + ([s] if on else []):
-                t.bind("<Button-1>", lambda e, i=n["id"]: self.open(i))
-        hidden = len(notes) - len(shown)
-        if hidden:
+                cv.create_text(px(10), y + px(37), anchor="w", text=ui.fit(rest, f2, room), font=f2,
+                               fill=_shade(bg, .45), tags="card")
+            if on:
+                cv.create_text(W - px(34), y + h / 2, anchor="e", text=tag, font=f3,
+                               fill=_shade(bg, .5), tags="card")
+            cv.create_text(W - px(15), y + h / 2, text=ui.icon("trash"), font=fi,
+                           fill=_shade(bg, .62), tags="card")
+            self.hits.append((y, y + h, nid))
+            y += h + px(6)
+        self.right = W
+        self.list.drawn = y
+        self.list._sync()
+        if len(shown) < len(rows):
             ui.link(self.foot, "모두 바탕화면에 붙이기", lambda: (mgr.open_closed(), mgr.expand_all()), th).pack(side="left")
         if shown:
             ui.link(self.foot, "모두 떼어 두기", mgr.close_all, th).pack(side="right")
+
+    def _at(self, e):
+        """마우스 아래 메모 → (id, 휴지통인가)."""
+        y = self.list.cv.canvasy(e.y)
+        for a, b, nid in getattr(self, "hits", ()):
+            if a <= y < b and e.x < self.right:
+                return nid, e.x > self.right - px(30)
+        return None, False
+
+    def _click(self, e):
+        nid, trash = self._at(e)
+        if nid:
+            (self.remove if trash else self.open)(nid)
 
     def open(self, nid):
         self.app.notes.show(nid, near=self.app.root)

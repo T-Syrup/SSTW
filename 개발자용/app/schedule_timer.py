@@ -69,7 +69,7 @@ WIDGET_W, MIN_W, MAX_W = 392, 330, 980
 BAND_H, BAND_MIN, BAND_MAX = 172, 156, 520
 PANEL_H, PANEL_MIN, PANEL_MAX = 348, 200, 900
 TAB_H = 36
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 def _fmt_exc(et=None, ev=None, tb=None):
     """traceback 대용 (경량) — traceback 은 inspect(zipfile/shutil/bz2/lzma, +2MB)
     를 끌어오므로 쓰지 않는다 (선서 1)"""
@@ -752,6 +752,7 @@ class Widget:
         self._neis_day, self._neis_busy, self._neis_note = None, False, ""
         self._tt_subjects, self._meal_data = {}, []
         self._tt_week, self._teacher_week = {}, {}
+        self._holidays = {}          # 이번 주 쉬는 날 {ymd: 이름}
         self._last_warn = False
         self._mode = "normal"
         self._cache = {}
@@ -804,6 +805,16 @@ class Widget:
     # -- 크기와 배치 ---------------------------------------------------------
     def save(self):
         save_config(self.cfg)
+
+    def _save_soon(self):
+        """탭을 누를 때 디스크를 기다리지 않게 — 화면이 바뀐 뒤에 저장."""
+        if getattr(self, "_ss_job", None):
+            self.root.after_cancel(self._ss_job)
+
+        def go():
+            self._ss_job = None
+            self.save()
+        self._ss_job = self.root.after(700, go)
 
     def _limits(self):
         """접혀 있으면 세로 = 타이머 크기, 펼쳐 있으면 세로 = 아래 탭 크기."""
@@ -918,7 +929,7 @@ class Widget:
         else:
             self.open, self.tab = True, key
         self._save_board()
-        self.save()
+        self._save_soon()
         self._show_page()
         self._apply_size()
         self._layout()
@@ -1464,6 +1475,10 @@ class Widget:
                 week = neis.get_week(n, ymd, force=force)
             except Exception:
                 week = None          # 실패 = None (기존 데이터 보존)
+            try:
+                hol = neis.week_holidays(n, ymd, force=force)
+            except Exception:
+                hol = None
             tweek = None
             tchg = None
             tsrc = ""      # 데이터 소스 표식 — 소스가 바뀌면 변경 강조가 오표시되지 않도록
@@ -1490,13 +1505,15 @@ class Widget:
                     tweek = None
             try:
                 self.root.after_idle(
-                    lambda: self._neis_apply(ymd, data, week, tweek, tchg, tsrc))
+                    lambda: self._neis_apply(ymd, data, week, tweek, tchg, tsrc, hol))
             except Exception:
                 pass
         threading.Thread(target=_work, daemon=True).start()
 
-    def _neis_apply(self, ymd, data, week=None, tweek=None, tchg=None, tsrc=""):
+    def _neis_apply(self, ymd, data, week=None, tweek=None, tchg=None, tsrc="", hol=None):
         self._neis_busy = False
+        if hol is not None:
+            self._holidays = hol
         # 빈 데이터라도 "가져오기 완료"로 처리 — 창이 '가져오는 중…'에 멈추지 않도록
         self._neis_day = ymd
         if week is not None:
@@ -1624,6 +1641,7 @@ class Widget:
 
     def quit_app(self):
         self.notes.save_all()
+        self.save()
         self.root.destroy()
 
     def tick(self):

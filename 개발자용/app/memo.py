@@ -145,6 +145,7 @@ class NotesStore:
     def __init__(self, path):
         self.path = path
         self.notes = []
+        self._saved = None        # 마지막으로 파일에 쓴 내용
         self._load()
 
     def _load(self):
@@ -182,6 +183,8 @@ class NotesStore:
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             payload = json.dumps({"notes": self.notes}, ensure_ascii=False, indent=2)
+            if payload == self._saved and os.path.exists(self.path):
+                return            # 바뀐 것이 없으면 디스크를 건드리지 않는다 (버벅임·배터리)
             for target in (self.path, self.path + ".bak"):
                 tmp = target + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
@@ -189,6 +192,7 @@ class NotesStore:
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp, target)
+            self._saved = payload
         except Exception:
             pass
 
