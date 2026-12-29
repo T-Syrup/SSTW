@@ -103,6 +103,36 @@ root.after(900, root.quit)
 root.mainloop()
 check("접은 상태가 저장됨", json.load(open(st.CONFIG_PATH, encoding="utf-8"))["board"]["open"] is False)
 
+# -- 휴일: 학사일정의 공휴일·휴업일만 ---------------------------------------
+ne = panels.neis
+rows = [{"AA_YMD": "20261207", "EVENT_NM": "개교기념일", "SBTR_DD_SC_NM": "휴업일"},
+        {"AA_YMD": "20261208", "EVENT_NM": "기말고사", "SBTR_DD_SC_NM": "해당없음"}]
+asked = []
+paged = ne._get_paged
+ne._get_paged = lambda path, q, key=None: (asked.append(q), rows)[1]
+sch = {"org": "B10", "code": "1"}
+check("휴업일만 휴일, 시험은 수업일", ne.week_holidays(sch, "20261209") == {"20261207": "개교기념일"})
+ne.week_holidays(sch, "20261209")
+check("한 주에 한 번만 조회", len(asked) == 1)
+
+
+def fail(*a, **k):
+    raise OSError
+
+
+ne._get_paged = fail
+check("인터넷이 안 돼도 신정은 휴일", ne.week_holidays(sch, "20261229") == {"20270101": "신정"})
+ne._get_paged = paged
+w.show_tab("tt")
+w._holidays = {days[4]: "신정"}
+w._tt_changed = {(days[4], 1), (days[4], 4), (days[1], 2)}
+w.page.switch("mine")
+root.update()
+texts = [w.page.cv.itemcget(i, "text") for i in w.page.cv.find_all() if w.page.cv.type(i) == "text"]
+check("휴일은 '빠짐'이 아니라 휴일, 바뀐 수업에서 제외", w.page.marks.get("off") == ["신정"] and
+      texts.count("빠짐") == 1 and "이번 주 바뀐 수업 1칸" in texts, texts)
+w._holidays, w._tt_changed = {}, set()
+
 # -- 체크리스트 ----------------------------------------------------------
 tab("todo")
 p = w.page

@@ -752,6 +752,7 @@ class Widget:
         self._neis_day, self._neis_busy, self._neis_note = None, False, ""
         self._tt_subjects, self._meal_data = {}, []
         self._tt_week, self._teacher_week = {}, {}
+        self._holidays = {}          # 이번 주 쉬는 날 {ymd: 이름}
         self._last_warn = False
         self._mode = "normal"
         self._cache = {}
@@ -1474,6 +1475,10 @@ class Widget:
                 week = neis.get_week(n, ymd, force=force)
             except Exception:
                 week = None          # 실패 = None (기존 데이터 보존)
+            try:
+                hol = neis.week_holidays(n, ymd, force=force)
+            except Exception:
+                hol = None
             tweek = None
             tchg = None
             tsrc = ""      # 데이터 소스 표식 — 소스가 바뀌면 변경 강조가 오표시되지 않도록
@@ -1500,13 +1505,15 @@ class Widget:
                     tweek = None
             try:
                 self.root.after_idle(
-                    lambda: self._neis_apply(ymd, data, week, tweek, tchg, tsrc))
+                    lambda: self._neis_apply(ymd, data, week, tweek, tchg, tsrc, hol))
             except Exception:
                 pass
         threading.Thread(target=_work, daemon=True).start()
 
-    def _neis_apply(self, ymd, data, week=None, tweek=None, tchg=None, tsrc=""):
+    def _neis_apply(self, ymd, data, week=None, tweek=None, tchg=None, tsrc="", hol=None):
         self._neis_busy = False
+        if hol is not None:
+            self._holidays = hol
         # 빈 데이터라도 "가져오기 완료"로 처리 — 창이 '가져오는 중…'에 멈추지 않도록
         self._neis_day = ymd
         if week is not None:

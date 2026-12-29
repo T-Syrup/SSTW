@@ -218,6 +218,39 @@ def holidays_month(n, yyyymm):
     return out
 
 
+# 날짜가 해마다 같은 공휴일 — 학사일정을 못 가져왔을 때를 위한 바탕값
+_FIXED = {"0101": "신정", "0301": "삼일절", "0505": "어린이날", "0606": "현충일", "0815": "광복절",
+          "1003": "개천절", "1009": "한글날", "1225": "성탄절"}
+
+
+def week_holidays(n, ymd, force=False):
+    """이번 주(월~금) 쉬는 날 → {ymd: 이름}. 학사일정의 '수업공제일명'(공휴일·휴업일)으로 판정해
+    재량휴업일·대체공휴일·방학도 잡는다. 시험·행사처럼 수업일인 일정은 넣지 않는다."""
+    days = _week_range(ymd)
+    out = {d: _FIXED[d[4:]] for d in days if d[4:] in _FIXED}
+    if not (n.get("org") and n.get("code")):
+        return out
+    k = f"h:{n['org']}{n['code']}:{days[0]}"
+    cache = load_cache()
+    if not force and k in cache:
+        return dict(out, **cache[k])
+    try:
+        rows = _get_paged("SchoolSchedule", {
+            "ATPT_OFCDC_SC_CODE": n["org"], "SD_SCHUL_CODE": n["code"],
+            "AA_FROM_YMD": days[0], "AA_TO_YMD": days[-1]}, n.get("key") or None)
+    except Exception:
+        return dict(out, **(cache.get(k) or {}))
+    got = {}
+    for x in rows:
+        d, kind = x.get("AA_YMD", ""), (x.get("SBTR_DD_SC_NM") or "").strip()
+        if d in days and kind in ("공휴일", "휴업일") and (d not in got or kind == "공휴일"):
+            got[d] = (x.get("EVENT_NM") or "").strip() or kind
+    cache = load_cache()
+    cache[k] = got
+    save_cache(cache)
+    return dict(out, **got)
+
+
 def fetch_meal(org, code, ymd, key=None):
     """하루 급식 → [(끼니명, 메뉴str), ...] (알레르기 번호 제거)."""
     if not (org and code):

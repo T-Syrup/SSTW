@@ -110,6 +110,10 @@ class Timetable(Page):
             self.msg = None
         n, ymd = a.cfg.get("neis") or {}, datetime.now().strftime("%Y%m%d")
         days, table, changed = self.week()
+        off_days = {d: nm for d, nm in (a._holidays or {}).items() if d in days}
+        for d in off_days:                 # 쉬는 날 빠진 수업은 '바뀐 수업'이 아니다
+            table[d] = {}
+        changed = {(d, p) for d, p in changed if d not in off_days}
         note = None
         go = lambda: a.open_settings("school")
         if not (n.get("org") and n.get("code")):
@@ -124,6 +128,8 @@ class Timetable(Page):
         elif not any(table.values()):
             if a._neis_day != ymd or a._neis_busy:
                 note = ("시간표를 가져오고 있어요",)
+            elif len(off_days) == 5:
+                note = ("이번 주는 모두 쉬는 날이에요", ", ".join(dict.fromkeys(off_days.values())))
             else:
                 note = ("이번 주 시간표가 없어요", "방학이거나 학교에서 아직 올리지 않았어요.",
                         "다시 가져오기", self.reload)
@@ -197,6 +203,16 @@ class Timetable(Page):
                 elif t:
                     f = font(12, now or ch) if self.view == "class" or t == "빠짐" else font(12, True)
                     cv.create_text(x + cw / 2, y + rh / 2, text=ui.fit(t, f, cw - px(6)), font=f, fill=fg)
+        for i, d in enumerate(days):       # 쉬는 날은 칸을 합쳐 한 덩어리로
+            if d in off_days:
+                x = left + cw * i
+                cv.create_rectangle(x + 2, top + 2, x + cw - 1, H - foot - 1, fill=th["field"], outline="")
+                y = top + (H - foot - top) / 2
+                nm = off_days[d]
+                cv.create_text(x + cw / 2, y - px(9), text="휴일", font=font(14, True), fill=th["sub"])
+                cv.create_text(x + cw / 2, y + px(10), text=ui.fit(nm, small, cw - px(6)),
+                               font=small, fill=th["sub"])
+                self.marks.setdefault("off", []).append(nm)
         if foot:
             y = H - foot / 2 + px(2)
             cv.create_polygon(1, y - px(4), 1 + px(9), y - px(4), 1 + px(9), y + px(5), fill=ui.CHANGED)
