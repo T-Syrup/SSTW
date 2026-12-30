@@ -50,6 +50,7 @@ HIST_BURST = 5.0        # 쉬지 않고 계속 쳐도 이 시간마다 단계를
 
 # [v3.0.2] 메모 속 인터넷 주소 → 눌러서 바로 열기 (사용자 요청)
 LINK_COLOR = "#1a5fd0"
+DEFAULT_PENS = {"text": "#e53935", "hl": "#fff176"}   # [v3.0.4] 빨강 / 노랑
 _URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"'\u3000]+", re.IGNORECASE)
 _URL_TRAIL = ".,;:!?)]}>'\"·…。、"
 
@@ -186,6 +187,7 @@ class NotesStore:
     def __init__(self, path):
         self.path = path
         self.notes = []
+        self.pens = dict(DEFAULT_PENS)
         self._saved = None        # 마지막으로 파일에 쓴 내용
         self._load()
 
@@ -209,6 +211,14 @@ class NotesStore:
                 continue
         self.notes = [n for n in (data or {}).get("notes", [])
                       if isinstance(n, dict) and n.get("id")]
+        # [v3.0.4] 글색·형광펜 '펜' 색 (모든 메모 공통, 마지막으로 고른 색)
+        pens = (data or {}).get("pens")
+        self.pens = dict(DEFAULT_PENS)
+        if isinstance(pens, dict):
+            for k in ("text", "hl"):
+                v = pens.get(k)
+                if isinstance(v, str) and re.match(r"^#[0-9a-fA-F]{6}$", v):
+                    self.pens[k] = v.lower()
         # 불러오기에 성공하면 백업본을 남겨 둔다 (파일 손상에 대비)
         if data is not None:
             try:
@@ -223,7 +233,8 @@ class NotesStore:
         같은 내용을 .bak 에도 남겨 둬서 파일이 깨져도 복구할 수 있다."""
         try:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            payload = json.dumps({"notes": self.notes}, ensure_ascii=False, indent=2)
+            payload = json.dumps({"notes": self.notes, "pens": self.pens},
+                                 ensure_ascii=False, indent=2)
             if payload == self._saved and os.path.exists(self.path):
                 return            # 바뀐 것이 없으면 디스크를 건드리지 않는다 (버벅임·배터리)
             for target in (self.path, self.path + ".bak"):
@@ -300,13 +311,17 @@ class StickyNote(tk.Toplevel):
         self.color_lbl.bind("<Leave>", lambda e: self.color_lbl.config(fg=NOTE_MUTE))
         self.title_entry = tk.Entry(self.header, font=("Malgun Gothic", 9, "bold"),
                                     bg=entry_bg, fg=NOTE_TEXT, insertbackground=NOTE_TEXT,
-                                    relief="flat", bd=0, width=14, cursor="xterm",
+                                    relief="flat", bd=0, width=4, cursor="xterm",
                                     highlightthickness=1, highlightbackground=self.bg,
                                     highlightcolor=_shade(self.border, 0.8))
-        self.title_entry.pack(side="left", fill="x", expand=True, padx=(4, 4), ipady=2)
+        # [v3.0.4] 제목 칸은 제목 길이만큼만 (없으면 두 글자 칸) — 나머지 빈 상단바는
+        # 잡고 옮기는 자리 (칸이 상단바를 다 차지해 옮기기 어려웠다 — 사용자 요청)
+        self.title_entry.pack(side="left", padx=(4, 4), ipady=2)
         self.title_entry.insert(0, note.get("title", ""))
-        self.title_entry.bind("<KeyRelease>", lambda e: self._save_title())
-        self.title_entry.bind("<FocusOut>", lambda e: self._save_title())
+        self.title_entry.bind("<KeyRelease>", lambda e: (self._save_title(), self._fit_title()))
+        self.title_entry.bind("<FocusOut>", lambda e: (self._save_title(), self._fit_title()))
+        self.header.bind("<Configure>", lambda e: self._fit_title(), add="+")
+        self.after_idle(self._fit_title)
         self.title_entry.bind("<Return>", lambda e: self.text.focus_set())
         self._btn(self.header, ui.icon("close"), self.close)
         self._btn(self.header, ui.icon("mini"), self.toggle_collapse)
@@ -377,8 +392,8 @@ class StickyNote(tk.Toplevel):
             font=("Malgun Gothic", 9), cursor="hand2", anchor="w", pady=0)
         self.chk_btn.pack(side="left", padx=(4, 0))
         # 글씨 색 / 형광펜 (사용자 요청)
-        self._fmt_btn("글색", self._pick_color)
-        self._fmt_btn("형광펜", self._pick_hl)
+        # [v3.0.4] 글색·형광펜 = 펜: 누르면 고른 글자에 바로 그 색 / ▾ (또는 우클릭) = 색 바꾸기
+        self._pen_ui()
         self._init_fmt_tags()
         self._apply_spans(note)
         self._install_fmt_inherit()
@@ -521,6 +536,138 @@ class StickyNote(tk.Toplevel):
         ("#eeeeee", "연회색"), ("#bdbdbd", "회색"), ("#ef9a9a", "연빨강"), ("#80cbc4", "민트"),
     )
 
+    # -- 제목 칸 폭 — [v3.0.4] ----------------------------------------------
+    def _fit_title(self):
+        """제목 길이만큼만 (빈 제목 = 두 글자 칸). 상단바를 넘지 않게 최대 폭 제한."""
+        try:
+            e = self.title_entry
+            f = tkfont.Font(font=e.cget("font"))
+            unit = max(1, f.measure("0"))
+            txt = e.get()
+            need = max(f.measure("가가"), f.measure(txt)) + 8
+            hw = self.header.winfo_width()
+            if hw > 1:
+                others = sum(c.winfo_reqwidth() for c in self.header.winfo_children()
+                             if c is not e)
+                need = min(need, max(f.measure("가가") + 8, hw - others - 40))
+            chars = max(2, -(-need // unit))
+            if int(e.cget("width")) != chars:
+                e.configure(width=chars)
+            # 빈 제목이면 옅은 테두리로 '여기에 제목' 칸을 보여 준다
+            e.configure(highlightbackground=_shade(self.bg, 0.85) if not txt.strip() else self.bg)
+        except (tk.TclError, ValueError):
+            pass
+
+    # -- 글색·형광펜 펜 — [v3.0.4] ------------------------------------------
+    def _pens(self):
+        st = getattr(self.manager, "store", None)
+        pens = getattr(st, "pens", None)
+        if not isinstance(pens, dict):
+            pens = dict(DEFAULT_PENS)
+            if st is not None:
+                st.pens = pens
+        return pens
+
+    def _pen_ui(self):
+        f = self.fmt
+        # 글색: 글자 자체가 지금 펜 색
+        self.pen_text = tk.Label(f, text="글색", bg=self.bg, fg=self._pens()["text"],
+                                 font=("Malgun Gothic", 9, "bold"), cursor="hand2",
+                                 padx=3, pady=0)
+        self.pen_text.pack(side="left", padx=(4, 0))
+        self.pen_text_more = self._pen_arrow(lambda: self._pen_menu("text"))
+        # 형광펜: 펜 그림 (펜촉·밑줄이 지금 색)
+        self.pen_hl = tk.Canvas(f, width=24, height=18, bg=self.bg, highlightthickness=0,
+                                bd=0, cursor="hand2")
+        self.pen_hl.pack(side="left", padx=(6, 0))
+        self.pen_hl_more = self._pen_arrow(lambda: self._pen_menu("hl"))
+        for w, kind in ((self.pen_text, "text"), (self.pen_hl, "hl")):
+            w.bind("<Button-1>", lambda e, k=kind: self._pen_apply(k))
+            w.bind("<Button-3>", lambda e, k=kind: self._pen_menu(k))
+        self.pen_hl.bind("<Enter>", lambda e: self._draw_hl_icon(True))
+        self.pen_hl.bind("<Leave>", lambda e: self._draw_hl_icon(False))
+        self.pen_text.bind("<Enter>", lambda e: self.pen_text.config(
+            font=("Malgun Gothic", 9, "bold", "underline")))
+        self.pen_text.bind("<Leave>", lambda e: self.pen_text.config(
+            font=("Malgun Gothic", 9, "bold")))
+        self._draw_hl_icon()
+
+    def _pen_arrow(self, cmd):
+        a = tk.Label(self.fmt, text="▾", bg=self.bg, fg=NOTE_MUTE, cursor="hand2",
+                     font=("Segoe UI", 8), padx=1, pady=0)
+        a.pack(side="left")
+        a.bind("<Button-1>", lambda e: cmd())
+        a.bind("<Enter>", lambda e: a.config(fg=NOTE_TEXT))
+        a.bind("<Leave>", lambda e: a.config(fg=NOTE_MUTE))
+        return a
+
+    def _draw_hl_icon(self, hover=False):
+        """형광펜 그림 — 비스듬한 펜 몸통 + 지금 색 펜촉 + 지금 색 밑줄."""
+        c = getattr(self, "pen_hl", None)
+        if c is None:
+            return
+        col = self._pens()["hl"]
+        ink = NOTE_TEXT if hover else NOTE_MUTE
+        c.delete("all")
+        c.configure(bg=self.bg)
+        c.create_rectangle(2, 14, 22, 17, fill=col, outline="")            # 칠한 자국
+        c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=_shade(self.bg, 0.97),
+                         outline=ink, width=1)                              # 몸통
+        c.create_polygon(7, 9, 10, 12, 7, 13, 5, 11, fill=col, outline=ink, width=1)  # 펜촉
+
+    def _refresh_pens(self):
+        try:
+            self.pen_text.configure(fg=self._pens()["text"])
+            self._draw_hl_icon()
+        except (tk.TclError, AttributeError):
+            pass
+
+    def _sel_range(self):
+        try:
+            if self.text.tag_ranges("sel"):
+                return str(self.text.index("sel.first")), str(self.text.index("sel.last"))
+        except tk.TclError:
+            pass
+        return None
+
+    def _pen_apply(self, kind):
+        """고른 글자가 있으면 지금 펜 색으로 바로 칠한다. 없으면 색 고르기를 연다."""
+        rng = self._sel_range()
+        if rng is None:
+            self._pen_menu(kind)
+            return
+        col = self._pens()[kind]
+        if kind == "text":
+            self._set_color(rng[0], rng[1], col)
+        else:
+            self._set_hl(rng[0], rng[1], col)
+        self.text.focus_set()
+
+    def _pen_menu(self, kind):
+        """펜 색 바꾸기 — 고르면 펜 색이 바뀌고, 고른 글자가 있으면 그 색으로 칠한다."""
+        rng = self._sel_range()
+
+        def pick(col):
+            self._pens()[kind] = str(col).lower()
+            self.manager.dirty = True
+            try:
+                self.manager.store.save()
+            except Exception:
+                pass
+            for w in list(getattr(self.manager, "windows", [])):
+                if hasattr(w, "_refresh_pens"):
+                    w._refresh_pens()
+            if rng is not None:
+                (self._set_color if kind == "text" else self._set_hl)(rng[0], rng[1], col)
+
+        if kind == "text":
+            self._color_popup("글색 펜 — 고른 색이 '글색' 버튼 색이 돼요", self.TEXT_COLORS, pick,
+                              current=self._pens()["text"])
+        else:
+            clear = (lambda: self._set_hl(rng[0], rng[1], None)) if rng else None
+            self._color_popup("형광펜 — 고른 색이 펜 색이 돼요", self.HL_COLORS, pick,
+                              clear=clear, current=self._pens()["hl"])
+
     def _pick_color(self):
         a, b = self._fmt_range()
         self._color_popup("글씨 색", self.TEXT_COLORS,
@@ -532,7 +679,7 @@ class StickyNote(tk.Toplevel):
                           lambda col: self._set_hl(a, b, col),
                           clear=lambda: self._set_hl(a, b, None))
 
-    def _color_popup(self, title, colors, on_pick, clear=None):
+    def _color_popup(self, title, colors, on_pick, clear=None, current=None):
         """서식 바 위에 뜨는 색 견본판 (10×2) + '다른 색…' (+ 형광펜은 '지우기')."""
         old = getattr(self, "_cpop", None)
         if old is not None and old.winfo_exists():
@@ -556,12 +703,15 @@ class StickyNote(tk.Toplevel):
             on_pick(col)
 
         for i, (col, name) in enumerate(colors):
+            now = current is not None and col.lower() == str(current).lower()
             sw = tk.Frame(frame, bg=col, width=20, height=20, cursor="hand2",
-                          highlightbackground="#d0d0d0", highlightthickness=1)
+                          highlightbackground="#333333" if now else "#d0d0d0",
+                          highlightthickness=2 if now else 1)
             sw.grid(row=1 + i // 10, column=i % 10, padx=2, pady=2)
             sw.bind("<Button-1>", lambda e, c=col: choose(c))
             sw.bind("<Enter>", lambda e, w=sw: w.config(highlightbackground="#333333"))
-            sw.bind("<Leave>", lambda e, w=sw: w.config(highlightbackground="#d0d0d0"))
+            sw.bind("<Leave>", lambda e, w=sw, n=now: w.config(
+                highlightbackground="#333333" if n else "#d0d0d0"))
         bar = tk.Frame(frame, bg="#ffffff")
         bar.grid(row=3, column=0, columnspan=10, sticky="we", pady=(6, 0))
 
@@ -1069,9 +1219,11 @@ proc ::sstw_fmt::proxy {orig args} {
             except tk.TclError:
                 pass
         self._hist_buttons()          # 흐린 화살표 색은 배경색 기준
+        self._refresh_pens()          # 형광펜 그림 배경도 메모 색으로
         self.divider.configure(bg=self.border)
         self.title_entry.configure(bg=entry_bg,
-                                   highlightbackground=self.bg,
+                                   highlightbackground=self.bg if self.title_entry.get().strip()
+                                   else _shade(self.bg, 0.85),
                                    highlightcolor=_shade(self.border, 0.8))
         for f in self._strips:
             f.configure(bg=self.bg)

@@ -176,6 +176,7 @@ class Resizer:
 
     def start(self, zone, event):
         self._zone = zone
+        self._last_geo = None
         self._sx, self._sy = event.x_root, event.y_root
         self._sw, self._sh = self.win.winfo_width(), self.win.winfo_height()
         self._gx, self._gy = self.win.winfo_rootx(), self.win.winfo_rooty()
@@ -222,13 +223,42 @@ class Resizer:
                 x = self._gx + self._sw - w
             if "n" in z:
                 y = self._gy + self._sh - h
-            self.win.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
+            # [v3.0.4] 마우스를 빨리 움직이면 움직임마다 창 크기를 바꾸고 다시 그리느라
+            # 그리기가 못 따라가 하얀 빈칸이 보였다 (사용자 실측). 움직임을 모아 한 프레임
+            # (약 16ms)에 한 번만 바꾸고, 바꾼 즉시 다 그린 뒤 다음 움직임을 받는다.
+            self._want = f"{int(w)}x{int(h)}+{int(x)}+{int(y)}"
+            if getattr(self, "_job", None) is None:
+                self._job = self.win.after(16, self._apply)
+        except tk.TclError:
+            self.active = False
+
+    def _apply(self):
+        self._job = None
+        g, self._want = getattr(self, "_want", None), None
+        if not g:
+            return
+        try:
+            if g != getattr(self, "_last_geo", None):
+                self._last_geo = g
+                self.win.geometry(g)
+                self.win.update_idletasks()      # 이번 크기를 끝까지 그린다
         except tk.TclError:
             self.active = False
 
     def _release(self, _e):
         if not self.active:
             return
+        if getattr(self, "_job", None) is not None:      # 마지막 움직임까지 반영
+            try:
+                self.win.after_cancel(self._job)
+            except tk.TclError:
+                pass
+            self._job = None
+            self._apply()
+            try:
+                self.win.update()        # 크기 바뀜(Configure)을 '조절 중'일 때 받게
+            except tk.TclError:
+                pass
         self.active = False
         if self.on_end is not None:
             try:
