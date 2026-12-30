@@ -11,7 +11,7 @@ import struct
 
 SIZE = 32
 HOT = (1, 1)          # 펜촉 끝 = 가리키는 점 (글색 펜)
-HOT_HL = (3, 3)       # 형광펜: 납작한 펜촉 끝면의 가운데 (끝면이 잘리지 않게 조금 안쪽)
+HOT_HL = (2, 3)       # 형광펜: 비스듬한 펜촉 끝의 맨 앞 모서리
 
 
 def _rgb(hexcol):
@@ -23,41 +23,116 @@ def _dark(rgb, f=0.6):
     return tuple(int(c * f) for c in rgb)
 
 
-def pixels(kind, hexcol):
-    """32×32 RGBA (위→아래 줄 순서). kind: 'hl' 형광펜 / 'text' 글색 펜."""
-    col = _rgb(hexcol)
-    ink = (60, 60, 60)
-    if kind == "hl":
-        # 굵은 형광펜, 몸통이 지금 색 / [v3.0.10] 펜촉은 사다리꼴 (끝이 납작 — 사용자 요청)
-        body, tip, half, w0, hot = col, _dark(col, 0.78), 4.6, 1.5, HOT_HL
-    else:
-        body, tip, half, w0, hot = (90, 90, 90), col, 2.6, 0.6, HOT   # 가는 펜, 뾰족한 펜촉
+def _mix(rgb, other, f):
+    return tuple(int(a + (b - a) * f) for a, b in zip(rgb, other))
+
+
+def _inside(pt, poly):
+    x, y = pt
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            xc = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            if x < xc:
+                inside = not inside
+    return inside
+
+
+def _render(parts, hot, details=(), seams=True):
+    """parts: [(색, 다각형)] — 다각형은 '펜 좌표'(x = 펜촉에서 꼭지 쪽 거리, y = 옆).
+    펜이 왼쪽 위(펜촉) → 오른쪽 아래로 45° 놓이게 돌려 32×32 로 칠하고 바깥 테두리를 그린다.
+    뒤에 오는 부분이 앞의 것을 덮는다. details: [(색, (x, y))] 펜 좌표의 점."""
     s = 1 / math.sqrt(2)
-    out = []
-    for y in range(SIZE):
-        row = []
-        for x in range(SIZE):
-            px, py = x + 0.5 - hot[0], y + 0.5 - hot[1]
-            t = (px + py) * s            # 펜 축 방향 거리 (펜촉에서부터)
-            u = abs(px - py) * s         # 축에서 떨어진 거리
-            c = None
-            tl = 8 if kind == "hl" else 6    # 펜촉 길이
-            if -0.5 <= t < tl:           # 펜촉: 끝면 폭 w0 → 몸통 폭으로 넓어짐
-                w = w0 + (half - w0) * max(0.0, t) / tl
-                if u <= w:
-                    if kind == "hl":     # 사다리꼴 테두리 (끝면 포함)
-                        c = ink if (w - u < 0.9 or t < 0.5) else tip
-                    else:
-                        c = ink if (w - u < 0.9 and t > 1.2) else tip
-            elif tl <= t < 22:           # 몸통
-                if u <= half:
-                    c = ink if half - u < 1.0 else body
-            elif 22 <= t < 26:           # 꼭지
-                if u <= half - 0.5:
-                    c = ink
-            row.append((c + (255,)) if c else (0, 0, 0, 0))
-        out.append(row)
-    return out
+    ink = (40, 40, 52)
+    grid = [[None] * SIZE for _ in range(SIZE)]
+    for yy in range(SIZE):
+        for xx in range(SIZE):
+            votes = {}
+            for oy in (0.2, 0.5, 0.8):
+                for ox in (0.2, 0.5, 0.8):
+                    dx, dy = xx + ox - hot[0], yy + oy - hot[1]
+                    pt = ((dx + dy) * s, (dx - dy) * s)     # 화면 → 펜 좌표
+                    hit = None
+                    for col, poly in parts:
+                        if _inside(pt, poly):
+                            hit = col
+                    if hit is not None:
+                        votes[hit] = votes.get(hit, 0) + 1
+            if votes and sum(votes.values()) >= 4:
+                grid[yy][xx] = max(votes, key=votes.get)
+    out = [[None] * SIZE for _ in range(SIZE)]
+    for yy in range(SIZE):
+        for xx in range(SIZE):
+            c = grid[yy][xx]
+            if c is None:
+                continue
+            edge = any(not (0 <= yy + a < SIZE and 0 <= xx + b < SIZE) or grid[yy + a][xx + b] is None
+                       for a, b in ((0, 1), (1, 0), (0, -1), (-1, 0)))
+            # 부분과 부분 사이(펜촉|목|몸통|뚜껑)에도 가는 선 — 오른쪽 아래 이웃만 봐서 한 줄로
+            if not edge and seams:
+                for a, b in ((0, 1), (1, 0)):
+                    n = grid[yy + a][xx + b] if (yy + a < SIZE and xx + b < SIZE) else None
+                    if n is not None and n != c:
+                        edge = True
+            out[yy][xx] = ink if edge else c
+    for col, (px, py) in details:
+        xx = int(round(hot[0] + (px + py) * s - 0.5))
+        yy = int(round(hot[1] + (px - py) * s - 0.5))
+        if 0 <= xx < SIZE and 0 <= yy < SIZE and out[yy][xx] is not None:
+            out[yy][xx] = col
+    # 가리키는 점은 꼭 칠해진 픽셀로 (펜 끝이 테두리 색)
+    if out[hot[1]][hot[0]] is None:
+        out[hot[1]][hot[0]] = ink
+    return [[(c + (255,)) if c else (0, 0, 0, 0) for c in row] for row in out]
+
+
+def _hl_pixels(col):
+    """[v3.0.11] 형광펜 (사용자가 보여준 사진처럼): 넓적한 몸통 → 어깨가 좁아지는 사다리꼴 목 →
+    좁은 펜촉, 끝은 비스듬히 잘린 납작한 면. 펜촉이 '위'를 향하고 맨 앞 모서리가 가리키는 점."""
+    return _render(hl_parts(col), HOT_HL)
+
+
+def hl_parts(col):
+    """형광펜 모양 (펜 좌표 다각형) — 커서와 메모의 형광펜 버튼 그림이 같이 쓴다."""
+    if isinstance(col, str):
+        col = _rgb(col)
+    tipc = _dark(col, 0.92)
+    neck = _dark(col, 0.8)
+    cap = (46, 49, 112)                                   # 뚜껑 (짙은 남색)
+    return [
+        (tipc, [(0, 0), (6.0, 0), (6.0, 4.6), (2.6, 4.6)]),           # 비스듬한 납작 펜촉
+        (neck, [(5.8, -0.4), (9.6, -2.8), (9.6, 7.4), (5.8, 5.0)]),   # 사다리꼴 목(어깨)
+        (col, [(9.4, -2.8), (21.5, -2.8), (21.5, 7.4), (9.4, 7.4)]),  # 몸통 = 지금 색
+        (cap, [(21.3, -3.4), (29.0, -3.4), (29.0, 8.0), (21.3, 8.0)]),  # 뚜껑
+    ]
+
+
+def _fountain_pixels(col):
+    """[v3.0.11] 글색 = 만년필 (사용자가 보여준 사진처럼): 펜촉(지금 색) · 가운데 갈라진 선과
+    숨구멍 · 검은 그립과 몸통 · 금테(지금 색). 뾰족한 펜촉 끝이 가리키는 점."""
+    black = (28, 28, 34)
+    grip = (55, 55, 62)
+    nib = col
+    parts = [
+        (nib, [(0, 0), (3, -1.4), (7, -3.0), (10.4, -2.3), (10.4, 2.3), (7, 3.0), (3, 1.4)]),
+        (grip, [(10, -2.6), (13, -3.1), (13, 3.1), (10, 2.6)]),
+        (black, [(12.8, -3.5), (24, -3.5), (24, 3.5), (12.8, 3.5)]),
+        (col, [(23.8, -3.6), (25.4, -3.6), (25.4, 3.6), (23.8, 3.6)]),   # 금테 = 지금 색
+        (black, [(25.2, -3.7), (30, -3.7), (30, 3.7), (25.2, 3.7)]),
+    ]
+    dark = (30, 30, 30)
+    details = [(dark, (x, 0)) for x in (2.2, 3.4, 4.6, 5.8)] + [(dark, (6.8, 0))]
+    details += [((140, 140, 150), (x, -1.6)) for x in (15, 17, 19, 21)]  # 몸통 광택
+    return _render(parts, HOT, details, seams=False)
+
+
+def pixels(kind, hexcol):
+    """32×32 RGBA (위→아래 줄 순서). kind: 'hl' 형광펜 / 'text' 글색(만년필)."""
+    col = _rgb(hexcol)
+    return _hl_pixels(col) if kind == "hl" else _fountain_pixels(col)
 
 
 def cur_bytes(kind, hexcol):
@@ -89,7 +164,7 @@ def cursor_file(folder, kind, hexcol):
     try:
         d = os.path.join(folder, "cursors")
         os.makedirs(d, exist_ok=True)
-        path = os.path.join(d, f"pen2_{kind}_{hexcol.lstrip('#').lower()}.cur")
+        path = os.path.join(d, f"pen4_{kind}_{hexcol.lstrip('#').lower()}.cur")
         if not os.path.exists(path):
             tmp = path + ".tmp"
             with open(tmp, "wb") as f:

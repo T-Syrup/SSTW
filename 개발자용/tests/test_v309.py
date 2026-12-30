@@ -71,19 +71,24 @@ w._pen_apply("text")
 
 # 커서
 px = pencursor.pixels("hl", "#ff80ab")
-check("형광펜 커서: 가리키는 점(3,3)이 납작한 펜촉 끝면", px[3][3][3] == 255 and px[0][0][3] == 0
-      and px[1][1][3] == 0)
-check("형광펜 펜촉 = 사다리꼴 (끝면이 몸통보다 좁고 뾰족하지 않음)",
-      sum(1 for x in range(32) for y in range(32) if px[y][x][3] and abs((x - 3) + (y - 3)) <= 1) >= 3)
+H = pencursor.HOT_HL
+cnt = lambda img, rgb: sum(1 for row in img for p in row if p[3] and p[:3] == rgb)
+check("형광펜 커서: 가리키는 점 = 펜촉 맨 앞 (그 위·왼쪽은 비어 있음)",
+      px[H[1]][H[0]][3] == 255 and px[0][0][3] == 0
+      and all(px[y][x][3] == 0 for y in range(H[1] + 1) for x in range(H[0] + 1)
+              if (x + y) < (H[0] + H[1]) - 1))
+check("형광펜 몸통 = 지금 색", cnt(px, (0xff, 0x80, 0xab)) >= 30, cnt(px, (0xff, 0x80, 0xab)))
+check("형광펜 뚜껑(짙은 남색)이 꼭지 쪽(오른쪽 아래)에", cnt(px, (46, 49, 112)) >= 15
+      and any(px[y][x][:3] == (46, 49, 112) for y in range(18, 32) for x in range(18, 32)))
+check("형광펜 몸통은 오른쪽 아래로", px[2][30][3] == 0 and px[30][2][3] == 0)
 tp = pencursor.pixels("text", "#e53935")
-check("글색 커서: 뾰족한 펜촉 끝이 (1,1)", tp[1][1][3] == 255 and tp[0][0][3] == 0)
-check("몸통은 오른쪽 아래로", px[15][15][3] == 255 and px[30][2][3] == 0 and px[2][30][3] == 0)
-check("형광펜 커서 몸통 = 지금 색", px[12][12][:3] == (0xff, 0x80, 0xab), px[12][12])
-check("글색 커서 펜촉 = 지금 색", pencursor.pixels("text", "#e53935")[3][3][:3] == (0xe5, 0x39, 0x35))
+check("글색(만년필) 커서: 뾰족한 펜촉 끝이 (1,1)", tp[1][1][3] == 255 and tp[0][0][3] == 0)
+check("만년필 펜촉·금테 = 지금 글색", cnt(tp, (0xe5, 0x39, 0x35)) >= 12, cnt(tp, (0xe5, 0x39, 0x35)))
+check("만년필 몸통은 검정", cnt(tp, (28, 28, 34)) >= 20)
 d = pencursor.cur_bytes("hl", "#fff176")
 h = struct.unpack("<HHH", d[:6])
 e = struct.unpack("<BBBBHHII", d[6:22])
-check(".cur 머리글 (커서, 32×32, 형광펜 가리키는 점 3,3)", h == (0, 2, 1) and e[:2] == (32, 32) and e[4:6] == (3, 3)
+check(".cur 머리글 (커서, 32×32, 형광펜 가리키는 점)", h == (0, 2, 1) and e[:2] == (32, 32) and e[4:6] == pencursor.HOT_HL
       and e[7] == 22 and e[6] == len(d) - 22, (h, e))
 fold = tempfile.mkdtemp()
 p1 = pencursor.cursor_file(fold, "hl", "#FFF176")

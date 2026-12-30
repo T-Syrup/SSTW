@@ -620,14 +620,21 @@ class StickyNote(tk.Toplevel):
         c.delete("all")
         held = self._hl_mode
         c.configure(bg=_shade(self.bg, 0.86) if held else self.bg)   # 들고 있으면 눌린 모양
-        # [v3.0.5] 펜 전체를 지금 형광펜 색으로 (사용자 요청) — 테두리로 노란 메모에서도 보이게
-        c.create_rectangle(2, 14, 22, 17, fill=col, outline="")            # 칠한 자국
-        c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=col,
-                         outline=ink, width=1)                              # 몸통
-        c.create_line(13, 3, 16, 6, fill=ink)                               # 뚜껑 줄
-        c.create_polygon(7, 9, 10, 12, 6.9, 13.4, 5.6, 12.1, fill=_shade(col, 0.75),
-                         outline=ink, width=1)                              # 펜촉 (사다리꼴, 조금 진하게)
-        c.scale("all", 0, 0, 1.2, 1.2)                                      # 조금 크게
+        # [v3.0.11] 커서와 같은 진짜 형광펜 모양 (사다리꼴 목 + 비스듬한 납작 펜촉 + 뚜껑),
+        # 버튼에선 사진처럼 펜촉이 왼쪽 아래. 몸통 = 지금 형광펜 색
+        c.create_rectangle(1, 17, 13, 20, fill=col, outline="")            # 칠한 자국
+        try:
+            import pencursor
+            parts = pencursor.hl_parts(col)
+        except Exception:
+            parts = []
+        k, ox, oy, s2 = 0.56, 5.0, 16.5, 0.7071
+        for rgb, poly in parts:
+            fill = "#%02x%02x%02x" % tuple(rgb) if not isinstance(rgb, str) else rgb
+            pts = []
+            for x, y in poly:              # 펜 좌표 → 버튼 (펜촉 왼쪽 아래, 꼭지 오른쪽 위)
+                pts += [ox + (x + y) * s2 * k, oy - (x - y) * s2 * k]
+            c.create_polygon(*pts, fill=fill, outline=ink, width=1)
 
     def _refresh_pens(self):
         try:
