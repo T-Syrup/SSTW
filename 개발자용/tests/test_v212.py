@@ -236,13 +236,12 @@ check("선택 있으면 선택만 교체", t.get("1.0", "end-1c") == "XYXY나다
 
 # 체크 모드 붙여넣기 여러 줄
 t.delete("1.0", "end")
-win.check_var.set(True)
-win._on_checkbtn()
+win._toggle_lines()
 t.mark_set("insert", "end")
 root.clipboard_clear()
 root.clipboard_append("하나\n둘")
 win._paste_stripped()
-check("체크 모드 여러 줄 붙여넣기", t.get("1.0", "end-1c") == "☐ 하나\n☐ 둘", repr(t.get("1.0", "end-1c")))
+check("박스 줄에 여러 줄 붙여넣기", t.get("1.0", "end-1c") == "☐ 하나\n☐ 둘", repr(t.get("1.0", "end-1c")))
 
 # 색 변경 시 서식 바 색 동기화
 win.apply_color("#cfe8ff", "#a8c8e8")
@@ -391,8 +390,7 @@ _tags = t2.tag_names("1.1")
 check("선택 표시가 형광펜보다 위", _tags.index("sel") > _tags.index("h_#fff59d"), _tags)
 t2.delete("1.0", "end")
 t2.insert("1.0", "할 일")
-win2.check_var.set(True)
-win2._on_checkbtn()
+win2._toggle_lines()
 win2.update()
 t2.insert("1.end", " 아니 이렇게 해달라는게 아니었는데 왜이러지 줄이 길어지면 어떻게 되나 봅시다 " * 2)
 win2.update()
@@ -415,8 +413,7 @@ check("줄바꿈된 줄이 박스 뒤 첫 글자에 세로 정렬 (나중에 친
 win3 = mgr.new_note()
 t3b = win3.text
 t3b.insert("1.0", "할일")
-win3.check_var.set(True)
-win3._on_checkbtn()
+win3._toggle_lines()
 t3b.insert("1.end", "ㅇ" * 60)
 win3.update()
 check("메모 줄바꿈 = 글자 단위", str(t3b.cget("wrap")) == "char", t3b.cget("wrap"))

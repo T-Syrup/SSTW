@@ -368,7 +368,7 @@ class StickyNote(tk.Toplevel):
 
         # 하단 서식 바 — 구글 Keep식: 선택한 글자에만 굵게·크기 적용
         # before=self.body 로 본문보다 먼저 배치 — 창이 아무리 짧아도 항상 보인다 (사용자 요청)
-        self.check_mode = bool(note.get("check", False))
+        self.check_mode = False      # [v3.0.8] 메모 전체 체크 모드 없음 (줄마다 박스)
         self.fmt = tk.Frame(self, bg=self.bg, pady=0, highlightthickness=0, bd=0)
         # [v2.12 디자인] 아래 가장자리 크기 조절 띠(EDGE)에 서식 바 글자 아랫부분이
         # 가려 잘려 보였다 — 띠 높이만큼 띄운다. (본문 아래 여백은 서식 바가 대신함)
@@ -382,15 +382,21 @@ class StickyNote(tk.Toplevel):
         self._fmt_btn("B", self._toggle_bold)
         self._fmt_btn("A−", lambda: self._bump_size(-1))
         self._fmt_btn("A+", lambda: self._bump_size(1))
-        # 체크박스 = 진짜 체크박스 모양 (사용자 요청)
-        self.check_var = tk.BooleanVar(value=self.check_mode)
-        self.chk_btn = tk.Checkbutton(
-            self.fmt, text="체크박스", variable=self.check_var,
-            command=self._on_checkbtn, bg=self.bg, fg=NOTE_TEXT,
-            activebackground=self.bg, activeforeground=NOTE_TEXT,
-            selectcolor=self.bg, highlightthickness=0, bd=0, relief="flat",
-            font=("Malgun Gothic", 9), cursor="hand2", anchor="w", pady=0)
-        self.chk_btn.pack(side="left", padx=(4, 0))
+        # [v3.0.8] 체크박스 = 줄마다 (OneNote·Apple 메모식 — 사용자 결정): 지금 줄 또는
+        # 드래그한 줄들에 박스를 붙이거나 뗀다. 예전 '메모 전체 체크 모드' 켜기/끄기는 없앰.
+        self.chk_btn = tk.Label(self.fmt, text="☐ 체크", bg=self.bg, fg=NOTE_MUTE,
+                                font=("Malgun Gothic", 9, "bold"), cursor="hand2",
+                                padx=4, pady=0)
+        self.chk_btn.pack(side="left", padx=(2, 0))
+        self.chk_btn.bind("<Button-1>", lambda e: (self._toggle_lines(), self.text.focus_set()))
+        self.chk_btn.bind("<Enter>", lambda e: self.chk_btn.config(fg=NOTE_TEXT))
+        self.chk_btn.bind("<Leave>", lambda e: self.chk_btn.config(fg=NOTE_MUTE))
+        # 체크한 줄이 있을 때만 보이는 '모두 풀기' (사용자 요청)
+        self.unchk_btn = tk.Label(self.fmt, text="모두풀기", bg=self.bg, fg=NOTE_MUTE,
+                                  font=("Malgun Gothic", 8), cursor="hand2", padx=0, pady=0)
+        self.unchk_btn.bind("<Button-1>", lambda e: (self._uncheck_all(), self.text.focus_set()))
+        self.unchk_btn.bind("<Enter>", lambda e: self.unchk_btn.config(fg=NOTE_TEXT))
+        self.unchk_btn.bind("<Leave>", lambda e: self.unchk_btn.config(fg=NOTE_MUTE))
         # 글씨 색 / 형광펜 (사용자 요청)
         # [v3.0.4] 글색·형광펜 = 펜: 누르면 고른 글자에 바로 그 색 / ▾ (또는 우클릭) = 색 바꾸기
         self._pen_ui()
@@ -402,6 +408,9 @@ class StickyNote(tk.Toplevel):
         self._init_links()
         self.text.bind("<Button-1>", self._on_text_click, add="+")
         self.text.bind("<Return>", self._on_text_return, add="+")
+        self.text.bind("<Shift-Return>", self._on_text_shift_return)
+        self.text.bind("<BackSpace>", self._on_text_backspace, add="+")
+        self.text.bind("<Control-Key-1>", lambda e: (self._toggle_lines(), "break")[1])
 
         # 크기 조절: 가장자리 어디든 잡아끌기 (상하좌우 + 모서리)
         self.grip = tk.Label(self, text="◢", bg=self.bg, fg=NOTE_MUTE,
@@ -473,12 +482,12 @@ class StickyNote(tk.Toplevel):
     # -- 서식: 굵게 · 크기 · 체크박스 (구글 Keep식) ------------------------
     def _fmt_btn(self, label, cmd):
         lbl = tk.Label(self.fmt, text=label, bg=self.bg, fg=NOTE_MUTE,
-                       font=("Segoe UI", 9, "bold"), cursor="hand2", padx=5, pady=0)
+                       font=("Segoe UI", 9, "bold"), cursor="hand2", padx=4, pady=0)
         lbl.pack(side="left")
         lbl.bind("<Button-1>", lambda e: cmd())
         lbl.bind("<Enter>", lambda e: lbl.config(fg=NOTE_TEXT))
         lbl.bind("<Leave>", lambda e: lbl.config(
-            fg=NOTE_TEXT if (label == "☑" and self.check_mode) else NOTE_MUTE))
+            fg=NOTE_MUTE))
         return lbl
 
     # -- 서식: 선택한 글자에만 굵게·크기 (사용자 요청: 전체가 아니라 부분 적용) --
@@ -574,12 +583,12 @@ class StickyNote(tk.Toplevel):
         self.pen_text = tk.Label(f, text="글색", bg=self.bg, fg=self._pens()["text"],
                                  font=("Malgun Gothic", 9, "bold"), cursor="hand2",
                                  padx=3, pady=0)
-        self.pen_text.pack(side="left", padx=(4, 0))
+        self.pen_text.pack(side="left", padx=(2, 0))
         self.pen_text_more = self._pen_arrow(lambda: self._pen_menu("text"))
         # 형광펜: 펜 그림 (펜촉·밑줄이 지금 색)
         self.pen_hl = tk.Canvas(f, width=28, height=21, bg=self.bg, highlightthickness=0,
                                 bd=0, cursor="hand2")
-        self.pen_hl.pack(side="left", padx=(6, 0))
+        self.pen_hl.pack(side="left", padx=(3, 0))
         self.pen_hl_more = self._pen_arrow(lambda: self._pen_menu("hl"))
         for w, kind in ((self.pen_text, "text"), (self.pen_hl, "hl")):
             w.bind("<Button-1>", lambda e, k=kind: self._pen_apply(k))
@@ -1033,7 +1042,7 @@ proc ::sstw_fmt::proxy {orig args} {
         for ln in txt.split("\n"):
             if ln.startswith(("☐ ", "☑ ")):
                 ln = ln[2:]
-            out.append(ln)
+            out.append(ln.replace("\u200b", ""))
         return "\n".join(out)
 
     def _copy_stripped(self, _e=None):
@@ -1076,12 +1085,12 @@ proc ::sstw_fmt::proxy {orig args} {
         self.text.edit_separator()
         self.text.insert(a, txt)
         self.text.see("insert")
-        if self.check_mode:
+        s_ln = int(self.text.index(a).split(".")[0])
+        if self._is_box_line(s_ln) and "\n" in txt:
+            # [v3.0.8] 박스 줄에 여러 줄을 붙여넣으면 이어지는 줄도 박스 항목으로
             end_idx = self.text.index(f"{a}+{len(txt)}c")
-            # 붙여넣은 영역 각 줄에 ☐ 붙이기
-            s_ln = int(self.text.index(a).split(".")[0])
             e_ln = int(self.text.index(end_idx).split(".")[0])
-            for ln in range(s_ln, e_ln + 1):
+            for ln in range(s_ln + 1, e_ln + 1):
                 raw = self.text.get(f"{ln}.0", f"{ln}.end")
                 if raw and not raw.startswith(("☐ ", "☑ ")):
                     self.text.insert(f"{ln}.0", "☐ ")
@@ -1089,33 +1098,72 @@ proc ::sstw_fmt::proxy {orig args} {
         self.text.edit_modified(True)
         return "break"
 
-    @_undoable
-    def _on_checkbtn(self):
-        """체크박스 위젯에서 온 토글 — var 상태를 그대로 반영."""
-        self.check_mode = bool(self.check_var.get())
-        self._apply_check_mode()
+    # -- 체크박스 (줄마다) — [v3.0.8] ----------------------------------------
+    BOX = ("☐ ", "☑ ")
+    CONT = "\u200b"          # Shift+Enter 로 이어 쓴 줄 표시 (보이지 않는 글자)
+
+    def _is_box_line(self, ln):
+        return self.text.get(f"{ln}.0", f"{ln}.2") in self.BOX
+
+    def _is_cont_line(self, ln):
+        return int(ln) > 1 and self.text.get(f"{ln}.0", f"{ln}.1") == self.CONT
+
+    def _item_head(self, ln):
+        """이어 쓴 줄이면 그 할 일의 박스 줄 번호, 아니면 자기 자신."""
+        ln = int(ln)
+        while ln > 1 and self._is_cont_line(ln):
+            ln -= 1
+        return ln
+
+    def _sel_lines(self):
+        if self.text.tag_ranges("sel"):
+            a = int(self.text.index("sel.first").split(".")[0])
+            last = self.text.index("sel.last")
+            b = int(last.split(".")[0])
+            if last.endswith(".0") and b > a:      # 다음 줄 맨 앞까지 고른 건 그 줄 제외
+                b -= 1
+            return list(range(a, b + 1))
+        return [int(self.text.index("insert").split(".")[0])]
 
     @_undoable
-    def _toggle_check(self):
-        """구글 Keep '체크박스 표시' — 모든 줄을 ☐/☑ 항목으로 바꾼다."""
-        self.check_mode = not self.check_mode
-        self._apply_check_mode()
+    def _toggle_lines(self):
+        """지금 줄(또는 드래그한 줄들)에 박스를 붙이거나 뗀다 — 모두 박스면 떼기."""
+        lines = [ln for ln in self._sel_lines() if not self._is_cont_line(ln)]
+        if len(lines) > 1:            # 여러 줄이면 빈 줄은 건너뛴다
+            lines = [ln for ln in lines if self.text.get(f"{ln}.0", f"{ln}.end").strip()]
+        if not lines:
+            return
+        if all(self._is_box_line(ln) for ln in lines):
+            for ln in lines:
+                self.text.delete(f"{ln}.0", f"{ln}.2")
+        else:
+            for ln in lines:
+                if not self._is_box_line(ln):
+                    self.text.insert(f"{ln}.0", "☐ ")
+        self._sync_check_styles()
+        self.manager.dirty = True
+        self.text.edit_modified(True)
 
     @_undoable
-    def _apply_check_mode(self):
+    def _uncheck_all(self):
+        """이 메모의 체크를 한 번에 모두 푼다 (매주 반복하는 할 일용 — 사용자 요청)."""
         n = int(self.text.index("end-1c").split(".")[0])
         for ln in range(1, n + 1):
-            raw = self.text.get(f"{ln}.0", f"{ln}.end")
-            if self.check_mode:
-                if raw and not raw.startswith(("☐ ", "☑ ")):
-                    self.text.insert(f"{ln}.0", "☐ ")
-            elif raw.startswith(("☐ ", "☑ ")):
-                self.text.delete(f"{ln}.0", f"{ln}.2")
-        self.check_var.set(self.check_mode)
+            if self.text.get(f"{ln}.0", f"{ln}.2") == "☑ ":
+                self.text.insert(f"{ln}.1", "☐")
+                self.text.delete(f"{ln}.0", f"{ln}.1")
         self._sync_check_styles()
-        self.note["check"] = self.check_mode
         self.manager.dirty = True
-        self._save_title()
+        self.text.edit_modified(True)
+
+    def _on_checkbtn(self):         # 예전 이름 — 지금 줄 박스 붙이기/떼기
+        self._toggle_lines()
+
+    def _toggle_check(self):
+        self._toggle_lines()
+
+    def _apply_check_mode(self):
+        self._sync_check_styles()
 
     def _sync_check_styles(self):
         self.text.tag_configure("done", foreground=NOTE_MUTE, overstrike=True)
@@ -1124,6 +1172,9 @@ proc ::sstw_fmt::proxy {orig args} {
         # [v2.12.6] 박스는 왼쪽 끝에 붙이고(일반 메모와 같은 위치), 두 줄 이상 넘어가면
         # 박스 바로 뒤 첫 글자 위치에 맞춰 이어진다 (한글 Shift+Tab 내어쓰기처럼 — 사용자 요청)
         self.text.tag_configure("chkline", lmargin1=0, lmargin2=self._chk_indent())
+        self.text.tag_configure("chkcont", lmargin1=self._chk_indent(),
+                                lmargin2=self._chk_indent())
+        any_done = False
         n = int(self.text.index("end-1c").split(".")[0])
         for ln in range(1, n + 1):
             raw = self.text.get(f"{ln}.0", f"{ln}.end")
@@ -1139,10 +1190,29 @@ proc ::sstw_fmt::proxy {orig args} {
                 self.text.tag_add("chkline", f"{ln}.0", f"{ln}.end+1c")
             else:
                 self.text.tag_remove("chkline", f"{ln}.0", f"{ln}.end+1c")
-            if raw.startswith("☑ "):
+            # 이어 쓴 줄(Shift+Enter): 박스 뒤 글자 위치에서 시작, 체크되면 같이 취소선
+            head = self._item_head(ln) if raw.startswith(self.CONT) else ln
+            cont = head != ln and self._is_box_line(head)
+            if cont:
+                self.text.tag_add("chkcont", f"{ln}.0", f"{ln}.end+1c")
+            else:
+                self.text.tag_remove("chkcont", f"{ln}.0", f"{ln}.end+1c")
+            head_raw = self.text.get(f"{head}.0", f"{head}.2") if cont else raw
+            if head_raw.startswith("☑ "):
                 self.text.tag_add("done", f"{ln}.0", f"{ln}.end")
+                any_done = True
             else:
                 self.text.tag_remove("done", f"{ln}.0", f"{ln}.end")
+        # 체크한 줄이 있을 때만 '모두 풀기'
+        ub = getattr(self, "unchk_btn", None)
+        if ub is not None:
+            try:
+                if any_done and not ub.winfo_ismapped():
+                    ub.pack(side="left", after=self.chk_btn)
+                elif not any_done and ub.winfo_manager():
+                    ub.pack_forget()
+            except tk.TclError:
+                pass
         try:
             self.text.tag_raise("chkbox")      # 남은 서식이 있어도 박스 글꼴이 이긴다
             self.text.tag_raise("sel")
@@ -1177,7 +1247,7 @@ proc ::sstw_fmt::proxy {orig args} {
         # 체크박스 칸(왼쪽 좁은 영역) 클릭 = 토글, 그 외 = 평소 커서
         if getattr(self, "_hold", None):
             return None
-        if self.check_mode and e.x < 12 + self._chk_indent():   # 12 = 본문 왼쪽 여백(padx)
+        if e.x < 12 + self._chk_indent():   # 12 = 본문 왼쪽 여백(padx)
             line = self.text.index(f"@{e.x},{e.y}").split(".")[0]
             # 박스가 있는 줄만 토글 — 일반 줄 왼쪽 클릭은 평소처럼 커서 이동
             if self.text.get(f"{line}.0", f"{line}.2") in ("☐ ", "☑ "):
@@ -1185,19 +1255,83 @@ proc ::sstw_fmt::proxy {orig args} {
                 return "break"
         return None
 
-    def _on_text_return(self, e):
-        # 체크줄에서 Enter = 새 체크줄 자동 (구글 Keep식)
-        if self.check_mode:
-            line = self.text.index("insert linestart").split(".")[0]
-            raw = self.text.get(f"{line}.0", f"{line}.end")
-            if raw.startswith(("☐ ", "☑ ")):
-                self.text.insert("insert", "\n☐ ")
-                self.text.see("insert")
-                self._sync_check_styles()
-                self.manager.dirty = True
-                self._save_title()
+    def _on_text_return(self, e=None):
+        """박스 줄에서 Enter = 다음 줄도 박스 / 빈 박스 줄에서 Enter = 박스 없애고 일반 줄."""
+        if getattr(self, "_hold", None):
+            return None
+        if self.text.tag_ranges("ime_comp"):
+            # 한글 조합 중 Enter: 조합 글자가 확정된 뒤에 처리 (박스가 안 생기던 문제)
+            self.after(30, lambda: self._return_now(True))
+            return "break"
+        return self._return_now(False)
+
+    def _return_now(self, deferred):
+        t = self.text
+        try:
+            if t.tag_ranges("sel"):
+                return None if not deferred else t.insert("insert", "\n")
+            ln = int(t.index("insert").split(".")[0])
+            head = self._item_head(ln)
+            if not self._is_box_line(head):
+                if deferred:
+                    t.insert("insert", "\n")
+                    t.see("insert")
+                return None
+            raw = t.get(f"{ln}.0", f"{ln}.end")
+            if ln == head and raw.strip() in ("☐", "☑"):
+                self._box_off_line(ln)                 # 빈 박스 줄 → 일반 줄 (목록 끝)
                 return "break"
+            self._new_item()
+            return "break"
+        except tk.TclError:
+            return None
+
+    @_undoable
+    def _new_item(self):
+        self.text.insert("insert", "\n☐ ")
+        self.text.see("insert")
+        self._sync_check_styles()
+        self.manager.dirty = True
+
+    @_undoable
+    def _box_off_line(self, ln):
+        self.text.delete(f"{ln}.0", f"{ln}.end")
+        self._sync_check_styles()
+        self.manager.dirty = True
+
+    def _on_text_shift_return(self, e=None):
+        """Shift+Enter: 박스 없이 같은 할 일 안에서 줄만 바꾼다."""
+        if getattr(self, "_hold", None) or self.text.tag_ranges("ime_comp"):
+            return None
+        ln = int(self.text.index("insert").split(".")[0])
+        if not self._is_box_line(self._item_head(ln)):
+            return None                                 # 일반 줄은 평소 줄바꿈
+        self.text.insert("insert", "\n" + self.CONT)
+        self.text.see("insert")
+        self._sync_check_styles()
+        return "break"
+
+    def _on_text_backspace(self, e=None):
+        """박스 바로 뒤에서 ⌫ = 박스만 떼기, 이어 쓴 줄 맨 앞에서 ⌫ = 윗줄과 합치기."""
+        t = self.text
+        if t.tag_ranges("sel") or t.tag_ranges("ime_comp"):
+            return None
+        ins = t.index("insert")
+        ln, col = (int(x) for x in ins.split("."))
+        if col == 2 and self._is_box_line(ln):
+            self._box_off(ln)
+            return "break"
+        if col == 1 and self._is_cont_line(ln):
+            t.delete(f"{ln}.0 -1c", f"{ln}.1")
+            self._sync_check_styles()
+            return "break"
         return None
+
+    @_undoable
+    def _box_off(self, ln):
+        self.text.delete(f"{ln}.0", f"{ln}.2")
+        self._sync_check_styles()
+        self.manager.dirty = True
 
     # -- 메모 색 (🎨) ------------------------------------------------------
     def _style_scrollbar(self):
@@ -1629,11 +1763,6 @@ proc ::sstw_fmt::proxy {orig args} {
                 if t.startswith(("f_", "c_", "h_")) or t in ("done", "chkbox", "chkline"):
                     self.text.tag_remove(t, "1.0", "end")
             self._apply_spans({"spans": [list(x) for x in spans]})
-            if bool(check) != bool(self.check_mode):
-                self.check_mode = bool(check)
-                self.check_var.set(self.check_mode)
-                self.note["check"] = self.check_mode
-                self._save_title()
             self._sync_check_styles()
             self.text.mark_set("insert", f"1.0+{ins}c")
             self.text.tag_remove("sel", "1.0", "end")

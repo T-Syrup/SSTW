@@ -586,12 +586,10 @@ _t.delete("1.0", "end"); _t.tag_remove("ime_comp", "1.0", "end")
 # 체크박스 모드 전환도 되돌리기
 _w._hist_reset()
 _typed("할일")
-_w.check_var.set(True); _w._on_checkbtn()
-check("체크 모드 켜짐", _t.get("1.0", "end-1c") == "☐ 할일")
+_w._toggle_lines()
+check("박스 붙이기", _t.get("1.0", "end-1c") == "☐ 할일")
 _w._undo()
-check("체크 모드 되돌리기 → 박스 사라지고 모드 꺼짐",
-      _t.get("1.0", "end-1c") == "할일" and not _w.check_mode and not _w.check_var.get(),
-      (_t.get("1.0", "end-1c"), _w.check_mode))
+check("박스 붙이기 되돌리기", _t.get("1.0", "end-1c") == "할일", _t.get("1.0", "end-1c"))
 # 단축키 연결
 _b = {k: _t.bind(k) for k in ("<Control-z>", "<Control-Shift-Z>", "<Control-y>", "<Control-Z>")}
 check("Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y 연결", all(_b.values()), _b)
