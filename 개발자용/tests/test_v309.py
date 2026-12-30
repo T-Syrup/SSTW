@@ -71,14 +71,19 @@ w._pen_apply("text")
 
 # 커서
 px = pencursor.pixels("hl", "#ff80ab")
-check("커서 펜촉 끝이 왼쪽 위(가리키는 점)", px[1][1][3] == 255 and px[0][0][3] == 0)
+check("형광펜 커서: 가리키는 점(3,3)이 납작한 펜촉 끝면", px[3][3][3] == 255 and px[0][0][3] == 0
+      and px[1][1][3] == 0)
+check("형광펜 펜촉 = 사다리꼴 (끝면이 몸통보다 좁고 뾰족하지 않음)",
+      sum(1 for x in range(32) for y in range(32) if px[y][x][3] and abs((x - 3) + (y - 3)) <= 1) >= 3)
+tp = pencursor.pixels("text", "#e53935")
+check("글색 커서: 뾰족한 펜촉 끝이 (1,1)", tp[1][1][3] == 255 and tp[0][0][3] == 0)
 check("몸통은 오른쪽 아래로", px[15][15][3] == 255 and px[30][2][3] == 0 and px[2][30][3] == 0)
 check("형광펜 커서 몸통 = 지금 색", px[12][12][:3] == (0xff, 0x80, 0xab), px[12][12])
 check("글색 커서 펜촉 = 지금 색", pencursor.pixels("text", "#e53935")[3][3][:3] == (0xe5, 0x39, 0x35))
 d = pencursor.cur_bytes("hl", "#fff176")
 h = struct.unpack("<HHH", d[:6])
 e = struct.unpack("<BBBBHHII", d[6:22])
-check(".cur 머리글 (커서, 32×32, 가리키는 점 1,1)", h == (0, 2, 1) and e[:2] == (32, 32) and e[4:6] == (1, 1)
+check(".cur 머리글 (커서, 32×32, 형광펜 가리키는 점 3,3)", h == (0, 2, 1) and e[:2] == (32, 32) and e[4:6] == (3, 3)
       and e[7] == 22 and e[6] == len(d) - 22, (h, e))
 fold = tempfile.mkdtemp()
 p1 = pencursor.cursor_file(fold, "hl", "#FFF176")

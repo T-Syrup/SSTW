@@ -625,8 +625,8 @@ class StickyNote(tk.Toplevel):
         c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=col,
                          outline=ink, width=1)                              # 몸통
         c.create_line(13, 3, 16, 6, fill=ink)                               # 뚜껑 줄
-        c.create_polygon(7, 9, 10, 12, 7, 13, 5, 11, fill=_shade(col, 0.75),
-                         outline=ink, width=1)                              # 펜촉 (조금 진하게)
+        c.create_polygon(7, 9, 10, 12, 6.9, 13.4, 5.6, 12.1, fill=_shade(col, 0.75),
+                         outline=ink, width=1)                              # 펜촉 (사다리꼴, 조금 진하게)
         c.scale("all", 0, 0, 1.2, 1.2)                                      # 조금 크게
 
     def _refresh_pens(self):

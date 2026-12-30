@@ -10,7 +10,8 @@ import os
 import struct
 
 SIZE = 32
-HOT = (1, 1)          # 펜촉 끝 = 가리키는 점
+HOT = (1, 1)          # 펜촉 끝 = 가리키는 점 (글색 펜)
+HOT_HL = (3, 3)       # 형광펜: 납작한 펜촉 끝면의 가운데 (끝면이 잘리지 않게 조금 안쪽)
 
 
 def _rgb(hexcol):
@@ -27,23 +28,28 @@ def pixels(kind, hexcol):
     col = _rgb(hexcol)
     ink = (60, 60, 60)
     if kind == "hl":
-        body, tip, half = col, _dark(col, 0.78), 4.2     # 굵은 형광펜, 몸통이 지금 색
+        # 굵은 형광펜, 몸통이 지금 색 / [v3.0.10] 펜촉은 사다리꼴 (끝이 납작 — 사용자 요청)
+        body, tip, half, w0, hot = col, _dark(col, 0.78), 4.6, 1.5, HOT_HL
     else:
-        body, tip, half = (90, 90, 90), col, 2.6         # 가는 펜, 펜촉이 지금 색
+        body, tip, half, w0, hot = (90, 90, 90), col, 2.6, 0.6, HOT   # 가는 펜, 뾰족한 펜촉
     s = 1 / math.sqrt(2)
     out = []
     for y in range(SIZE):
         row = []
         for x in range(SIZE):
-            px, py = x + 0.5 - HOT[0], y + 0.5 - HOT[1]
+            px, py = x + 0.5 - hot[0], y + 0.5 - hot[1]
             t = (px + py) * s            # 펜 축 방향 거리 (펜촉에서부터)
             u = abs(px - py) * s         # 축에서 떨어진 거리
             c = None
-            if 0 <= t < 6:               # 펜촉: 끝이 뾰족하게
-                w = 0.6 + (half - 0.6) * t / 6
+            tl = 8 if kind == "hl" else 6    # 펜촉 길이
+            if -0.5 <= t < tl:           # 펜촉: 끝면 폭 w0 → 몸통 폭으로 넓어짐
+                w = w0 + (half - w0) * max(0.0, t) / tl
                 if u <= w:
-                    c = ink if (w - u < 0.9 and t > 1.2) else tip
-            elif 6 <= t < 22:            # 몸통
+                    if kind == "hl":     # 사다리꼴 테두리 (끝면 포함)
+                        c = ink if (w - u < 0.9 or t < 0.5) else tip
+                    else:
+                        c = ink if (w - u < 0.9 and t > 1.2) else tip
+            elif tl <= t < 22:           # 몸통
                 if u <= half:
                     c = ink if half - u < 1.0 else body
             elif 22 <= t < 26:           # 꼭지
@@ -72,7 +78,8 @@ def cur_bytes(kind, hexcol):
                       len(xor) + len(andm), 0, 0, 0, 0)
     img = bih + bytes(xor) + bytes(andm)
     head = struct.pack("<HHH", 0, 2, 1)
-    entry = struct.pack("<BBBBHHII", SIZE, SIZE, 0, 0, HOT[0], HOT[1], len(img), 6 + 16)
+    hx, hy = HOT_HL if kind == "hl" else HOT
+    entry = struct.pack("<BBBBHHII", SIZE, SIZE, 0, 0, hx, hy, len(img), 6 + 16)
     return head + entry + img
 
 
@@ -82,7 +89,7 @@ def cursor_file(folder, kind, hexcol):
     try:
         d = os.path.join(folder, "cursors")
         os.makedirs(d, exist_ok=True)
-        path = os.path.join(d, f"pen_{kind}_{hexcol.lstrip('#').lower()}.cur")
+        path = os.path.join(d, f"pen2_{kind}_{hexcol.lstrip('#').lower()}.cur")
         if not os.path.exists(path):
             tmp = path + ".tmp"
             with open(tmp, "wb") as f:
