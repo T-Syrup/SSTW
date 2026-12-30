@@ -619,6 +619,17 @@ proc ::sstw_fmt::proxy {orig args} {
             foreach t [$orig tag names $src] {
                 if {[string match {[fch]_*} $t]} { lappend inh $t }
             }
+            # [v3.0.3] 태그를 직접 주면 Tk 는 '양옆 글자에 다 있는 태그'(체크박스 줄의 내어쓰기
+            # chkline 등)를 새 글자에 주지 않는다 → 서식 있는 체크박스 줄에 이어 친 글자부터
+            # 둘째 줄이 박스 밑으로 튀어나왔다 (사용자 실측). 그 태그들도 함께 준다.
+            if {[llength $inh] && [$orig compare $idx > 1.0]} {
+                set nxt [$orig tag names $idx]
+                foreach t [$orig tag names "$idx -1c"] {
+                    if {$t in {sel ime_comp chkbox link}} continue
+                    if {[string match {[fch]_*} $t]} continue
+                    if {$t in $nxt} { lappend inh $t }
+                }
+            }
             if {[llength $inh]} {
                 if {[llength $args] == 3} { return [$orig insert $idx $s $inh] }
                 return [$orig insert $idx $s [concat [lindex $args 3] $inh]]
@@ -1193,6 +1204,9 @@ proc ::sstw_fmt::proxy {orig args} {
             if t.tag_ranges("ime_comp"):          # 한글 조합 중엔 끝나고 다시
                 self._link_job = self.after(300, self._scan_links)
                 return
+            # [v3.0.3] 입력이 잠시 멈추면 체크박스 줄 내어쓰기도 다시 맞춘다 (어떤 경로로
+            # 입력·붙여넣기를 해도 둘째 줄이 박스 밑으로 나오지 않게)
+            self._sync_check_styles()
             t.tag_remove("link", "1.0", "end")
             for a, b in find_links(t.get("1.0", "end-1c")):
                 t.tag_add("link", f"1.0+{a}c", f"1.0+{b}c")
