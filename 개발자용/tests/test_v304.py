@@ -120,6 +120,9 @@ check("놓으면 마지막 크기까지 반영", (w.winfo_width(), w.winfo_heigh
       (w.winfo_width(), w.winfo_height()))
 w.geometry = orig_geo
 
+fills = {w.pen_hl.itemcget(i, "fill").lower() for i in w.pen_hl.find_all()}
+check("형광펜 그림 = 지금 형광펜 색", mgr.store.pens["hl"] in fills, fills)
+
 ok = sum(RESULTS)
 print(f"\n{ok}/{len(RESULTS)} 통과")
 sys.exit(0 if ok == len(RESULTS) else 1)

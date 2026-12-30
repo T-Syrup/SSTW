@@ -577,7 +577,7 @@ class StickyNote(tk.Toplevel):
         self.pen_text.pack(side="left", padx=(4, 0))
         self.pen_text_more = self._pen_arrow(lambda: self._pen_menu("text"))
         # 형광펜: 펜 그림 (펜촉·밑줄이 지금 색)
-        self.pen_hl = tk.Canvas(f, width=24, height=18, bg=self.bg, highlightthickness=0,
+        self.pen_hl = tk.Canvas(f, width=28, height=21, bg=self.bg, highlightthickness=0,
                                 bd=0, cursor="hand2")
         self.pen_hl.pack(side="left", padx=(6, 0))
         self.pen_hl_more = self._pen_arrow(lambda: self._pen_menu("hl"))
@@ -610,10 +610,14 @@ class StickyNote(tk.Toplevel):
         ink = NOTE_TEXT if hover else NOTE_MUTE
         c.delete("all")
         c.configure(bg=self.bg)
+        # [v3.0.5] 펜 전체를 지금 형광펜 색으로 (사용자 요청) — 테두리로 노란 메모에서도 보이게
         c.create_rectangle(2, 14, 22, 17, fill=col, outline="")            # 칠한 자국
-        c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=_shade(self.bg, 0.97),
+        c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=col,
                          outline=ink, width=1)                              # 몸통
-        c.create_polygon(7, 9, 10, 12, 7, 13, 5, 11, fill=col, outline=ink, width=1)  # 펜촉
+        c.create_line(13, 3, 16, 6, fill=ink)                               # 뚜껑 줄
+        c.create_polygon(7, 9, 10, 12, 7, 13, 5, 11, fill=_shade(col, 0.75),
+                         outline=ink, width=1)                              # 펜촉 (조금 진하게)
+        c.scale("all", 0, 0, 1.2, 1.2)                                      # 조금 크게
 
     def _refresh_pens(self):
         try:
