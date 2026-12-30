@@ -24,6 +24,7 @@ def _cp(src, dst):
         f.write(d)
 
 import re
+import sys
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -633,6 +634,8 @@ class StickyNote(tk.Toplevel):
             self.pen_text.configure(fg=self._pens()["text"])
             self._draw_hl_icon()
             self._draw_text_pen()
+            if getattr(self, "_hold", None):
+                self._apply_pen_cursor()        # 펜을 든 채 색을 바꾸면 커서 색도
         except (tk.TclError, AttributeError):
             pass
 
@@ -689,12 +692,7 @@ class StickyNote(tk.Toplevel):
                     t.bind("<Escape>", lambda e: self._pen_hold(None)
                            if getattr(self, "_hold", None) else None, add="+")
                 t.tag_remove("sel", "1.0", "end")
-                for cur in ("pencil", "crosshair"):
-                    try:
-                        t.configure(cursor=cur)
-                        break
-                    except tk.TclError:
-                        continue
+                self._apply_pen_cursor()
                 t.focus_set()
             else:
                 t.configure(cursor="xterm")
@@ -702,6 +700,31 @@ class StickyNote(tk.Toplevel):
             pass
         self._draw_hl_icon()
         self._draw_text_pen()
+
+    def _apply_pen_cursor(self):
+        """[v3.0.9] 펜촉이 왼쪽 위 끝(가리키는 점)인 지금 색 펜 커서 — Tk 'pencil' 은 끝이
+        아래라 어디를 칠하는지 헷갈렸다 (사용자 실측). Windows 가 아니면 십자."""
+        kind = getattr(self, "_hold", None)
+        if not kind:
+            return
+        cands = []
+        if sys.platform == "win32":
+            try:
+                import pencursor
+                folder = os.path.dirname(os.path.abspath(self.manager.store.path))
+                f = pencursor.cursor_file(folder, kind, self._pens()[kind])
+                if f:
+                    # Tk 는 커서 지정을 목록으로 나눠 읽는다 → 경로에 빈칸이 있어도 되게 { } 로 감싼다
+                    cands.append("{@" + f.replace("\\", "/") + "}")
+            except Exception:
+                pass
+        cands += ["crosshair"]
+        for cur in cands:
+            try:
+                self.text.configure(cursor=cur)
+                return
+            except tk.TclError:
+                continue
 
     def _draw_text_pen(self):
         """글색 버튼: 들고 있으면 눌린 모양 (배경 진하게 + 밑줄)."""
@@ -730,16 +753,28 @@ class StickyNote(tk.Toplevel):
             a, b = b, a
         return a, b
 
+    def _pen_covered(self, kind, a, b):
+        """[v3.0.9] a~b 가 이미 지금 펜 색으로 다 칠해져 있나 — 그러면 한 번 더 그으면 지운다
+        (형광펜 두 번 = 지우기, 한글·워드처럼 — 사용자 요청)."""
+        t = self.text
+        tag = ("h_" if kind == "hl" else "c_") + self._pens()[kind]
+        try:
+            r = t.tag_prevrange(tag, f"{a}+1c")
+            return bool(r) and t.compare(r[0], "<=", a) and t.compare(r[1], ">=", b)
+        except tk.TclError:
+            return False
+
     def _pen_motion(self, e):
         if not getattr(self, "_hold", None) or self._pen_from is None:
             return None
         t = self.text
         a, b = self._pen_span(e)
         col = self._pens()[self._hold]
+        erase = t.compare(a, "<", b) and self._pen_covered(self._hold, a, b)
         if self._hold == "hl":
-            t.tag_configure("pen_preview", background=col, foreground="")
+            t.tag_configure("pen_preview", background=self.bg if erase else col, foreground="")
         else:
-            t.tag_configure("pen_preview", foreground=col, background="")
+            t.tag_configure("pen_preview", foreground=NOTE_TEXT if erase else col, background="")
         t.tag_remove("pen_preview", "1.0", "end")
         t.tag_add("pen_preview", a, b)
         t.tag_raise("pen_preview")
@@ -753,7 +788,8 @@ class StickyNote(tk.Toplevel):
         self._pen_from = None
         self.text.tag_remove("pen_preview", "1.0", "end")
         if self.text.compare(a, "<", b):                 # 한 번 칠하기 = 되돌리기 한 단계
-            (self._set_hl if kind == "hl" else self._set_color)(a, b, self._pens()[kind])
+            col = None if self._pen_covered(kind, a, b) else self._pens()[kind]
+            (self._set_hl if kind == "hl" else self._set_color)(a, b, col)
         return "break"
 
     def _pen_menu(self, kind):
