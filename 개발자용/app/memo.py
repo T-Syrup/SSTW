@@ -23,6 +23,7 @@ def _cp(src, dst):
     with open(dst, "wb") as f:
         f.write(d)
 
+import re
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -45,6 +46,46 @@ MIN_W, MIN_H = 220, 160
 HIST_MAX = 200          # [v2.12.19] 되돌리기 최대 단계
 HIST_GAP = 1.0          # 이 시간(초) 넘게 쉬면 입력을 새 되돌리기 단계로 나눈다
 HIST_BURST = 5.0        # 쉬지 않고 계속 쳐도 이 시간마다 단계를 나눈다
+
+
+# [v3.0.2] 메모 속 인터넷 주소 → 눌러서 바로 열기 (사용자 요청)
+LINK_COLOR = "#1a5fd0"
+_URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"'\u3000]+", re.IGNORECASE)
+_URL_TRAIL = ".,;:!?)]}>'\"·…。、"
+
+
+def find_links(text):
+    """글에서 주소 찾기 → [(시작, 끝)] (글자 오프셋). 끝에 붙은 마침표·괄호는 뺀다."""
+    out = []
+    for m in _URL_RE.finditer(text or ""):
+        a, b = m.start(), m.end()
+        url = m.group(0)
+        while url and url[-1] in _URL_TRAIL:
+            if url[-1] == ")" and url.count("(") > url.count(")") - 1:
+                break                      # 위키 주소처럼 괄호 짝이 맞으면 남긴다
+            url, b = url[:-1], b - 1
+        if len(url) > len("www.") and not url.lower() in ("http://", "https://"):
+            out.append((a, b))
+    return out
+
+
+def open_url(url):
+    """주소를 기본 브라우저로 연다 — www. 로 시작하면 https:// 를 붙인다."""
+    url = url.strip()
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", url, re.IGNORECASE):
+        url = "https://" + url
+    if not re.match(r"^https?://", url, re.IGNORECASE):
+        return False                       # 웹 주소가 아니면 열지 않는다
+    try:
+        os.startfile(url)                  # Windows
+        return True
+    except Exception:
+        pass
+    try:
+        import webbrowser
+        return bool(webbrowser.open(url))
+    except Exception:
+        return False
 
 
 def _undoable(fn):
@@ -343,6 +384,7 @@ class StickyNote(tk.Toplevel):
         self._install_fmt_inherit()
         self._sync_check_styles()
         self._hist_reset()
+        self._init_links()
         self.text.bind("<Button-1>", self._on_text_click, add="+")
         self.text.bind("<Return>", self._on_text_return, add="+")
 
@@ -1128,7 +1170,52 @@ proc ::sstw_fmt::proxy {orig args} {
             if self._save_job is not None:
                 self.after_cancel(self._save_job)
             self._save_job = self.after(300, self.save_now)
+            if getattr(self, "_link_job", None) is None:
+                self._link_job = self.after(120, self._scan_links)
         self._hist_sync()
+
+    # -- 링크 (인터넷 주소) — [v3.0.2] ----------------------------------------
+    def _init_links(self):
+        self._link_job = None
+        self._link_press = None
+        t = self.text
+        t.tag_configure("link", foreground=LINK_COLOR, underline=True)
+        t.tag_bind("link", "<Enter>", lambda e: t.configure(cursor="hand2"))
+        t.tag_bind("link", "<Leave>", lambda e: t.configure(cursor="xterm"))
+        t.tag_bind("link", "<ButtonPress-1>", self._link_down)
+        t.tag_bind("link", "<ButtonRelease-1>", self._link_up)
+        self._scan_links()
+
+    def _scan_links(self):
+        self._link_job = None
+        t = self.text
+        try:
+            if t.tag_ranges("ime_comp"):          # 한글 조합 중엔 끝나고 다시
+                self._link_job = self.after(300, self._scan_links)
+                return
+            t.tag_remove("link", "1.0", "end")
+            for a, b in find_links(t.get("1.0", "end-1c")):
+                t.tag_add("link", f"1.0+{a}c", f"1.0+{b}c")
+            t.tag_raise("link")
+            t.tag_raise("sel")
+        except tk.TclError:
+            pass
+
+    def _link_down(self, e):
+        self._link_press = self.text.index(f"@{e.x},{e.y}")
+
+    def _link_up(self, e):
+        """누른 자리에서 떼면(끌어서 선택한 게 아니면) 그 주소를 연다."""
+        t = self.text
+        here = t.index(f"@{e.x},{e.y}")
+        press, self._link_press = self._link_press, None
+        if press is None or press != here or t.tag_ranges("sel"):
+            return
+        rng = t.tag_prevrange("link", f"{here}+1c")
+        if not rng or not (t.compare(rng[0], "<=", here) and t.compare(here, "<", rng[1])):
+            return
+        open_url(t.get(*rng))
+        return "break"
 
     def collect(self):
         """화면의 내용을 메모 데이터에만 반영 (파일 저장은 하지 않음)."""
