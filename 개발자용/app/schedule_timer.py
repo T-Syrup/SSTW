@@ -69,7 +69,7 @@ WIDGET_W, MIN_W, MAX_W = 392, 330, 980
 BAND_H, BAND_MIN, BAND_MAX = 172, 156, 520
 PANEL_H, PANEL_MIN, PANEL_MAX = 348, 200, 900
 TAB_H = 36
-APP_VERSION = "3.0.5"
+APP_VERSION = "3.0.6"
 def _fmt_exc(et=None, ev=None, tb=None):
     """traceback 대용 (경량) — traceback 은 inspect(zipfile/shutil/bz2/lzma, +2MB)
     를 끌어오므로 쓰지 않는다 (선서 1)"""

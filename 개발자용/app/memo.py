@@ -607,9 +607,10 @@ class StickyNote(tk.Toplevel):
         if c is None:
             return
         col = self._pens()["hl"]
-        ink = NOTE_TEXT if hover else NOTE_MUTE
+        ink = NOTE_TEXT if (hover or getattr(self, "_hl_mode", False)) else NOTE_MUTE
         c.delete("all")
-        c.configure(bg=self.bg)
+        held = getattr(self, "_hl_mode", False)
+        c.configure(bg=_shade(self.bg, 0.86) if held else self.bg)   # 들고 있으면 눌린 모양
         # [v3.0.5] 펜 전체를 지금 형광펜 색으로 (사용자 요청) — 테두리로 노란 메모에서도 보이게
         c.create_rectangle(2, 14, 22, 17, fill=col, outline="")            # 칠한 자국
         c.create_polygon(10, 12, 7, 9, 15, 1, 18, 4, fill=col,
@@ -638,14 +639,84 @@ class StickyNote(tk.Toplevel):
         """고른 글자가 있으면 지금 펜 색으로 바로 칠한다. 없으면 색 고르기를 연다."""
         rng = self._sel_range()
         if rng is None:
-            self._pen_menu(kind)
+            if kind == "hl":
+                self._hl_toggle()       # [v3.0.6] 형광펜을 '들고' 주욱 칠하기 (한글처럼)
+            else:
+                self._pen_menu(kind)
             return
+        if kind == "hl" and getattr(self, "_hl_mode", False):
+            self._hl_toggle(False)
         col = self._pens()[kind]
         if kind == "text":
             self._set_color(rng[0], rng[1], col)
         else:
             self._set_hl(rng[0], rng[1], col)
         self.text.focus_set()
+
+    # -- 형광펜 들기 — [v3.0.6] 누르면 펜을 든 상태, 글자 위를 끌면 바로 칠해진다 ---------
+    def _hl_toggle(self, on=None):
+        on = (not getattr(self, "_hl_mode", False)) if on is None else bool(on)
+        self._hl_mode = on
+        self._hl_from = None
+        t = self.text
+        try:
+            t.tag_remove("hl_preview", "1.0", "end")
+            if on:
+                if not getattr(self, "_hl_bound", False):
+                    self._hl_bound = True
+                    t.bind("<ButtonPress-1>", self._hl_press, add="+")
+                    t.bind("<B1-Motion>", self._hl_motion, add="+")
+                    t.bind("<ButtonRelease-1>", self._hl_release, add="+")
+                    t.bind("<Escape>", lambda e: self._hl_toggle(False) if self._hl_mode else None,
+                           add="+")
+                t.tag_remove("sel", "1.0", "end")
+                for cur in ("pencil", "crosshair"):
+                    try:
+                        t.configure(cursor=cur)
+                        break
+                    except tk.TclError:
+                        continue
+                t.focus_set()
+            else:
+                t.configure(cursor="xterm")
+        except tk.TclError:
+            pass
+        self._draw_hl_icon()
+
+    def _hl_press(self, e):
+        if not getattr(self, "_hl_mode", False):
+            return None
+        self._hl_from = self.text.index(f"@{e.x},{e.y}")
+        self.text.mark_set("insert", self._hl_from)
+        self.text.focus_set()
+        return "break"            # 평소 선택(드래그) 대신 칠하기
+
+    def _hl_span(self, e):
+        a, b = self._hl_from, self.text.index(f"@{e.x},{e.y}")
+        if self.text.compare(a, ">", b):
+            a, b = b, a
+        return a, b
+
+    def _hl_motion(self, e):
+        if not getattr(self, "_hl_mode", False) or self._hl_from is None:
+            return None
+        t = self.text
+        a, b = self._hl_span(e)
+        t.tag_configure("hl_preview", background=self._pens()["hl"])
+        t.tag_remove("hl_preview", "1.0", "end")
+        t.tag_add("hl_preview", a, b)
+        t.tag_raise("hl_preview")
+        return "break"
+
+    def _hl_release(self, e):
+        if not getattr(self, "_hl_mode", False) or self._hl_from is None:
+            return None
+        a, b = self._hl_span(e)
+        self._hl_from = None
+        self.text.tag_remove("hl_preview", "1.0", "end")
+        if self.text.compare(a, "<", b):
+            self._set_hl(a, b, self._pens()["hl"])     # 한 번 칠하기 = 되돌리기 한 단계
+        return "break"
 
     def _pen_menu(self, kind):
         """펜 색 바꾸기 — 고르면 펜 색이 바뀌고, 고른 글자가 있으면 그 색으로 칠한다."""
@@ -1075,6 +1146,8 @@ proc ::sstw_fmt::proxy {orig args} {
 
     def _on_text_click(self, e):
         # 체크박스 칸(왼쪽 좁은 영역) 클릭 = 토글, 그 외 = 평소 커서
+        if getattr(self, "_hl_mode", False):
+            return None
         if self.check_mode and e.x < 12 + self._chk_indent():   # 12 = 본문 왼쪽 여백(padx)
             line = self.text.index(f"@{e.x},{e.y}").split(".")[0]
             # 박스가 있는 줄만 토글 — 일반 줄 왼쪽 클릭은 평소처럼 커서 이동
@@ -1376,6 +1449,8 @@ proc ::sstw_fmt::proxy {orig args} {
 
     def _link_up(self, e):
         """누른 자리에서 떼면(끌어서 선택한 게 아니면) 그 주소를 연다."""
+        if getattr(self, "_hl_mode", False):
+            return None
         t = self.text
         here = t.index(f"@{e.x},{e.y}")
         press, self._link_press = self._link_press, None
