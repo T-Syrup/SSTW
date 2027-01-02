@@ -1,5 +1,7 @@
 # SSTW — School Schedule Timer Widget (⏰ 시간표 타이머 위젯)
 
+> 🤖 **AI는 작업 전에 [인수인계.md](인수인계.md)를 먼저 읽고, 작업 후에 고친다.**
+
 > ## 📦 설치 — 파일 하나 받고 더블클릭하면 끝!
 > 1. **[⬇️ 최신 버전 내려받기 페이지 열기](https://github.com/T-Syrup/SSTW/releases/latest)** ← 이 링크를 클릭!
 >    *(언제 눌러도 **항상 최신 버전** 페이지가 열려요)*
